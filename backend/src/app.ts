@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import { env } from './config/env';
 import { NotFoundError } from './errors';
 import { errorHandler } from './middleware/errorHandler';
@@ -8,7 +9,8 @@ import { bookingsRouter } from './modules/bookings/bookings.routes';
 import { eventsRouter } from './modules/events/events.routes';
 
 export const app = express();
-
+app.set('trust proxy', env.TRUST_PROXY);
+app.use(helmet());
 app.use(cors({ origin: env.CORS_ORIGIN }));
 app.use(express.json());
 

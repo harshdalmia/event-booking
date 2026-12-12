@@ -1,5 +1,6 @@
 import { Prisma, type Event } from '@prisma/client';
 import { prisma } from '../../config/db';
+import { pageMeta, toSkipTake, type Pagination } from '../../common/pagination';
 import { ConflictError, NotFoundError } from '../../errors';
 import type { AddSeatsInput, CreateEventInput, ListEventsQuery, UpdateEventInput } from './events.schemas';
 
@@ -77,20 +78,42 @@ export async function deleteEvent(id: string): Promise<void> {
   throw new ConflictError('Cannot delete an event that has confirmed bookings');
 }
 
-export async function listEvents(query: ListEventsQuery): Promise<EventDto[]> {
+export async function getEvent(id: string): Promise<EventDto> {
+  const event = await prisma.event.findUnique({ where: { id } });
+  if (!event) throw new NotFoundError(NOT_FOUND);
+  return toEventDto(event);
+}
+
+function buildEventWhere(query: ListEventsQuery): Prisma.EventWhereInput {
   const now = new Date();
   const from = query.from && query.from > now ? query.from : now;
+  const contains = (value: string) => ({ contains: value, mode: 'insensitive' as const });
 
-  const events = await prisma.event.findMany({
-    where: {
-      startsAt: { gte: from, lte: query.to },
-      name: query.name ? { contains: query.name, mode: 'insensitive' } : undefined,
-      venue: query.venue ? { contains: query.venue, mode: 'insensitive' } : undefined,
-      category: query.category,
-      ticketPrice: { gte: query.minPrice, lte: query.maxPrice },
-    },
-    orderBy: { startsAt: 'asc' },
-  });
+  return {
+    startsAt: { gte: from, lte: query.to },
+    name: query.name ? contains(query.name) : undefined,
+    venue: query.venue ? contains(query.venue) : undefined,
+    category: query.category,
+    ticketPrice: { gte: query.minPrice, lte: query.maxPrice },
+    OR: query.q
+      ? [{ name: contains(query.q) }, { venue: contains(query.q) }, { eventCode: contains(query.q) }]
+      : undefined,
+  };
+}
 
-  return events.map(toEventDto);
+/** Used by both GET /api/events and GET /api/events/search. */
+export async function listEvents(
+  query: ListEventsQuery,
+): Promise<{ events: EventDto[]; pagination: Pagination }> {
+  const where = buildEventWhere(query);
+  const [events, total] = await prisma.$transaction([
+    prisma.event.findMany({
+      where,
+      orderBy: { startsAt: 'asc' },
+      ...toSkipTake(query.page, query.pageSize),
+    }),
+    prisma.event.count({ where }),
+  ]);
+
+  return { events: events.map(toEventDto), pagination: pageMeta(query.page, query.pageSize, total) };
 }

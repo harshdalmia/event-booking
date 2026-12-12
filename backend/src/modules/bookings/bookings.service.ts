@@ -1,7 +1,8 @@
-import type { Booking, Event } from '@prisma/client';
+import type { Booking, Event, User } from '@prisma/client';
 import { prisma } from '../../config/db';
+import { pageMeta, toSkipTake, type Pagination } from '../../common/pagination';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../errors';
-import type { CreateBookingInput } from './bookings.schemas';
+import type { CreateBookingInput, ListAllBookingsQuery } from './bookings.schemas';
 
 const BOOKING_NOT_FOUND = 'Booking not found';
 
@@ -10,6 +11,17 @@ export type BookingDto = Omit<Booking, 'totalPrice'> & { totalPrice: number };
 export type BookingWithEventDto = BookingDto & {
   event: Pick<Event, 'id' | 'eventCode' | 'name' | 'venue' | 'category' | 'startsAt'>;
 };
+
+export type AdminBookingDto = BookingWithEventDto & { user: Pick<User, 'id' | 'name' | 'email'> };
+
+const eventSummarySelect = {
+  id: true,
+  eventCode: true,
+  name: true,
+  venue: true,
+  category: true,
+  startsAt: true,
+} as const;
 
 /** Prisma returns Decimal (serialised as a string); the API exposes a number. */
 export function toBookingDto<T extends Booking>(booking: T): Omit<T, 'totalPrice'> & { totalPrice: number } {
@@ -49,10 +61,32 @@ export async function listMyBookings(userId: string): Promise<BookingWithEventDt
     where: { userId },
     orderBy: { bookedAt: 'desc' },
     include: {
-      event: { select: { id: true, eventCode: true, name: true, venue: true, category: true, startsAt: true } },
+      event: { select: eventSummarySelect },
     },
   });
   return bookings.map(toBookingDto);
+}
+
+/** Admin view: every user's bookings, newest first. */
+export async function listAllBookings(
+  query: ListAllBookingsQuery,
+): Promise<{ bookings: AdminBookingDto[]; pagination: Pagination }> {
+  const where = { eventId: query.eventId, status: query.status };
+  const [bookings, total] = await prisma.$transaction([
+    prisma.booking.findMany({
+      where,
+      orderBy: { bookedAt: 'desc' },
+      include: {
+        // Explicit select: never leaks passwordHash.
+        user: { select: { id: true, name: true, email: true } },
+        event: { select: eventSummarySelect },
+      },
+      ...toSkipTake(query.page, query.pageSize),
+    }),
+    prisma.booking.count({ where }),
+  ]);
+
+  return { bookings: bookings.map(toBookingDto), pagination: pageMeta(query.page, query.pageSize, total) };
 }
 
 export async function cancelBooking(userId: string, bookingId: string): Promise<BookingDto> {

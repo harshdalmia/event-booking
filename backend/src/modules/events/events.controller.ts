@@ -1,11 +1,20 @@
 import type { Request, Response } from 'express';
 import * as eventsService from './events.service';
-import { listEventsQuerySchema } from './events.schemas';
+import { listEventsQuerySchema, searchEventsQuerySchema } from './events.schemas';
 
 export async function list(req: Request, res: Response): Promise<void> {
   const query = listEventsQuerySchema.parse(req.query);
-  const events = await eventsService.listEvents(query);
-  res.status(200).json({ events });
+  res.status(200).json(await eventsService.listEvents(query));
+}
+
+export async function search(req: Request, res: Response): Promise<void> {
+  const query = searchEventsQuerySchema.parse(req.query);
+  res.status(200).json(await eventsService.listEvents(query));
+}
+
+export async function getOne(req: Request<{ id: string }>, res: Response): Promise<void> {
+  const event = await eventsService.getEvent(req.params.id);
+  res.status(200).json({ event });
 }
 
 export async function create(req: Request, res: Response): Promise<void> {

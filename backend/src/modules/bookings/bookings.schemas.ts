@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { BookingStatus } from '@prisma/client';
+import { paginationQueryShape } from '../../common/pagination';
 
 export const createBookingSchema = z.object({
   eventId: z.uuid(),
@@ -6,4 +8,11 @@ export const createBookingSchema = z.object({
   tickets: z.number().int().positive().max(1_000_000),
 });
 
+export const listAllBookingsQuerySchema = z.object({
+  eventId: z.uuid().optional(),
+  status: z.enum(BookingStatus).optional(),
+  ...paginationQueryShape,
+});
+
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
+export type ListAllBookingsQuery = z.infer<typeof listAllBookingsQuerySchema>;
