@@ -32,3 +32,11 @@ export async function getMe(): Promise<User> {
   const { user } = await apiFetch<{ user: User }>('/auth/me');
   return user;
 }
+
+export function forgotPasswordRequest(email: string) {
+  return apiFetch<{ message: string }>('/auth/forgot-password', { method: 'POST', body: { email } });
+}
+
+export function resetPasswordRequest(input: { token: string; password: string }) {
+  return apiFetch<{ message: string }>('/auth/reset-password', { method: 'POST', body: input });
+}

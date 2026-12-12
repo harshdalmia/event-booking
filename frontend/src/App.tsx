@@ -1,7 +1,9 @@
 import { Route, Routes } from 'react-router';
 import { Navbar } from './components/Navbar';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
 // Event, booking and admin pages are added in their own red/green cycles.
 export function App() {
@@ -12,6 +14,8 @@ export function App() {
         <Route path="/" element={<p className="p-8 text-center text-gray-500">Events coming soon.</p>} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
       </Routes>
     </div>
   );
