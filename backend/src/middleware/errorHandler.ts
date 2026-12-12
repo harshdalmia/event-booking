@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler } from 'express';
+import { ZodError } from 'zod';
 import { AppError } from '../errors';
 import { env } from '../config/env';
 
@@ -9,6 +10,15 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(err.statusCode).json({
       message: err.message,
       ...(err.details !== undefined && { details: err.details }),
+    });
+    return;
+  }
+
+  // Schemas parsed directly in controllers (e.g. query strings)
+  if (err instanceof ZodError) {
+    res.status(400).json({
+      message: 'Invalid request',
+      details: err.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
     });
     return;
   }

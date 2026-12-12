@@ -1,0 +1,49 @@
+import { z } from 'zod';
+import { Category } from '@prisma/client';
+
+const category = z.enum(Category);
+
+/** Accepts a full ISO datetime ("2027-01-31T18:00:00Z") or a plain date ("2027-01-31"). */
+const isoDateOrDateTime = z.union([z.iso.datetime({ offset: true }), z.iso.date()]);
+
+const price = z.number().nonnegative().max(99_999_999.99);
+
+export const createEventSchema = z.object({
+  eventCode: z.string().trim().min(1).max(50),
+  name: z.string().trim().min(1).max(200),
+  venue: z.string().trim().min(1).max(200),
+  category,
+  startsAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+  ticketPrice: price,
+  seatsAvailable: z.number().int().nonnegative(),
+});
+
+export const updateEventSchema = createEventSchema.partial();
+
+export const listEventsQuerySchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    venue: z.string().trim().min(1).optional(),
+    category: category.optional(),
+    from: isoDateOrDateTime.transform((value) => new Date(value)).optional(),
+    // A plain date for `to` includes that whole day.
+    to: isoDateOrDateTime
+      .transform((value) =>
+        value.length === 10 ? new Date(`${value}T23:59:59.999Z`) : new Date(value),
+      )
+      .optional(),
+    minPrice: z.coerce.number().nonnegative().optional(),
+    maxPrice: z.coerce.number().nonnegative().optional(),
+  })
+  .refine((q) => q.minPrice === undefined || q.maxPrice === undefined || q.minPrice <= q.maxPrice, {
+    message: 'minPrice must not be greater than maxPrice',
+    path: ['minPrice'],
+  })
+  .refine((q) => q.from === undefined || q.to === undefined || q.from <= q.to, {
+    message: 'from must not be after to',
+    path: ['from'],
+  });
+
+export type CreateEventInput = z.infer<typeof createEventSchema>;
+export type UpdateEventInput = z.infer<typeof updateEventSchema>;
+export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;
