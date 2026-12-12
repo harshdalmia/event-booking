@@ -45,14 +45,18 @@ describe('updateEventSchema', () => {
     expect(updateEventSchema.parse({ name: 'Renamed' })).toEqual({ name: 'Renamed' });
   });
 
+  it('rejects seatsAvailable, which only changes through bookings and add seats', () => {
+    expect(updateEventSchema.safeParse({ seatsAvailable: 5 }).success).toBe(false);
+  });
+
   it('still validates the fields that are sent', () => {
     expect(updateEventSchema.safeParse({ ticketPrice: -5 }).success).toBe(false);
   });
 });
 
 describe('listEventsQuerySchema', () => {
-  it('accepts an empty query', () => {
-    expect(listEventsQuerySchema.parse({})).toEqual({});
+  it('accepts an empty query and fills in the pagination defaults', () => {
+    expect(listEventsQuerySchema.parse({})).toEqual({ page: 1, pageSize: 20 });
   });
 
   it('coerces price strings from the query string into numbers', () => {

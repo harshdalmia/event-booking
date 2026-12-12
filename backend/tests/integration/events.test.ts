@@ -263,3 +263,152 @@ describe('DELETE /api/events/:id', () => {
     expect(await prisma.event.count()).toBe(0);
   });
 });
+
+describe('GET /api/events/:id', () => {
+  it('returns a single event', async () => {
+    const created = await createEvent();
+
+    const res = await request(app).get(`/api/events/${created.body.event.id}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.event).toMatchObject({
+      id: created.body.event.id,
+      eventCode: 'TECH-2027',
+      ticketPrice: 49.99,
+      seatsAvailable: 100,
+    });
+  });
+
+  it.each([
+    ['an unknown id', randomUUID()],
+    ['an id that is not a UUID', 'not-a-uuid'],
+  ])('returns 404 for %s', async (_label, id) => {
+    const res = await request(app).get(`/api/events/${id}`);
+
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('PATCH /api/events/:id cannot set seats directly', () => {
+  it('returns 400 for seatsAvailable and leaves seats unchanged (use add seats instead)', async () => {
+    const created = await createEvent(eventPayload({ seatsAvailable: 100 }));
+
+    const res = await updateEvent(created.body.event.id, { seatsAvailable: 5 });
+
+    expect(res.status).toBe(400);
+    const stored = await prisma.event.findUniqueOrThrow({ where: { id: created.body.event.id } });
+    expect(stored.seatsAvailable).toBe(100);
+  });
+});
+
+describe('GET /api/events (pagination)', () => {
+  beforeEach(async () => {
+    for (let day = 1; day <= 5; day++) {
+      await createEvent(
+        eventPayload({
+          eventCode: `P${day}`,
+          startsAt: daysFromNow(day),
+          category: day <= 2 ? 'CONCERT' : 'CONFERENCE',
+        }),
+      );
+    }
+  });
+
+  it('returns page metadata with defaults (page 1, 20 per page)', async () => {
+    const res = await listEvents();
+
+    expect(res.status).toBe(200);
+    expect(codesOf(res)).toEqual(['P1', 'P2', 'P3', 'P4', 'P5']);
+    expect(res.body.pagination).toEqual({ page: 1, pageSize: 20, total: 5, totalPages: 1 });
+  });
+
+  it('pages through results in date order', async () => {
+    const res = await listEvents({ page: 2, pageSize: 2 });
+
+    expect(codesOf(res)).toEqual(['P3', 'P4']);
+    expect(res.body.pagination).toEqual({ page: 2, pageSize: 2, total: 5, totalPages: 3 });
+  });
+
+  it('returns an empty page past the end', async () => {
+    const res = await listEvents({ page: 4, pageSize: 2 });
+
+    expect(res.status).toBe(200);
+    expect(codesOf(res)).toEqual([]);
+    expect(res.body.pagination.total).toBe(5);
+  });
+
+  it('counts only the events that match the filters', async () => {
+    const res = await listEvents({ category: 'CONCERT', pageSize: 1 });
+
+    expect(codesOf(res)).toEqual(['P1']);
+    expect(res.body.pagination).toEqual({ page: 1, pageSize: 1, total: 2, totalPages: 2 });
+  });
+
+  it.each<[string, Record<string, string | number>]>([
+    ['page 0', { page: 0 }],
+    ['negative page', { page: -1 }],
+    ['non-integer page', { page: 1.5 }],
+    ['non-numeric page', { page: 'abc' }],
+    ['pageSize 0', { pageSize: 0 }],
+    ['pageSize above 100', { pageSize: 101 }],
+  ])('returns 400 for %s', async (_label, query) => {
+    const res = await listEvents(query);
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /api/events/search', () => {
+  const fixtures = [
+    { eventCode: 'ROCK-1', name: 'Rock Night', venue: 'Arena Hall', category: 'CONCERT', days: 10 },
+    { eventCode: 'JS-CONF', name: 'JavaScript Conference', venue: 'Convention Center', category: 'CONFERENCE', days: 20 },
+    { eventCode: 'FOOT-1', name: 'Football Final', venue: 'City Stadium', category: 'SPORTS', days: 30 },
+  ];
+
+  function search(query: Record<string, string | number>) {
+    return request(app).get('/api/events/search').query(query);
+  }
+
+  beforeEach(async () => {
+    for (const { days, ...rest } of fixtures) {
+      await createEvent(eventPayload({ ...rest, startsAt: daysFromNow(days) }));
+    }
+  });
+
+  it.each<[string, string, string[]]>([
+    ['name', 'javascript', ['JS-CONF']],
+    ['venue', 'STADIUM', ['FOOT-1']],
+    ['event code', 'rock-1', ['ROCK-1']],
+    ['several fields at once', 'c', ['ROCK-1', 'JS-CONF', 'FOOT-1']],
+    ['nothing', 'opera', []],
+  ])('matches q against %s, case-insensitively', async (_label, q, expected) => {
+    const res = await search({ q });
+
+    expect(res.status).toBe(200);
+    expect(codesOf(res)).toEqual(expected);
+  });
+
+  it('combines q with the other filters and paginates', async () => {
+    const res = await search({ q: 'c', category: 'CONCERT', pageSize: 5 });
+
+    expect(codesOf(res)).toEqual(['ROCK-1']);
+    expect(res.body.pagination).toEqual({ page: 1, pageSize: 5, total: 1, totalPages: 1 });
+  });
+
+  it('only returns future events', async () => {
+    await prisma.event.update({ where: { eventCode: 'ROCK-1' }, data: { startsAt: new Date(daysFromNow(-1)) } });
+
+    const res = await search({ q: 'rock' });
+
+    expect(codesOf(res)).toEqual([]);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['missing q', {}],
+    ['blank q', { q: '   ' }],
+  ])('returns 400 for %s', async (_label, query) => {
+    const res = await search(query);
+
+    expect(res.status).toBe(400);
+  });
+});

@@ -300,3 +300,86 @@ describe('POST /api/events/:id/seats (add seats)', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('GET /api/bookings (admin: all bookings)', () => {
+  let adminToken: string;
+
+  function listAll(token: string, query: Record<string, string | number> = {}) {
+    return request(app).get('/api/bookings').set('Authorization', `Bearer ${token}`).query(query);
+  }
+
+  beforeEach(async () => {
+    ({ token: adminToken } = await loginAs('ADMIN'));
+  });
+
+  it('returns bookings from every user, with user and event details', async () => {
+    const event = await createEventRecord({ name: 'Rock Night', seatsAvailable: 20 });
+    const other = await loginAs('USER');
+    await book(userToken, { eventId: event.id, tickets: 1 });
+    await book(other.token, { eventId: event.id, tickets: 2 });
+
+    const res = await listAll(adminToken);
+
+    expect(res.status).toBe(200);
+    expect(res.body.bookings).toHaveLength(2);
+    const owners = res.body.bookings.map((b: { user: { id: string } }) => b.user.id).sort();
+    expect(owners).toEqual([userId, other.user.id].sort());
+    expect(res.body.bookings[0].user).toEqual({
+      id: expect.any(String),
+      name: expect.any(String),
+      email: expect.any(String),
+    });
+    expect(res.body.bookings[0].event).toMatchObject({ id: event.id, name: 'Rock Night' });
+    expect(JSON.stringify(res.body)).not.toMatch(/password/i);
+    expect(res.body.pagination).toEqual({ page: 1, pageSize: 20, total: 2, totalPages: 1 });
+  });
+
+  it('filters by eventId and by status', async () => {
+    const first = await createEventRecord({ seatsAvailable: 20 });
+    const second = await createEventRecord({ seatsAvailable: 20 });
+    const a = await book(userToken, { eventId: first.id, tickets: 1 });
+    await book(userToken, { eventId: first.id, tickets: 1 });
+    await book(userToken, { eventId: second.id, tickets: 1 });
+    await cancel(userToken, a.body.booking.id);
+
+    const byEvent = await listAll(adminToken, { eventId: second.id });
+    const cancelled = await listAll(adminToken, { status: 'CANCELLED' });
+    const both = await listAll(adminToken, { eventId: first.id, status: 'CONFIRMED' });
+
+    expect(byEvent.body.bookings.map((b: { eventId: string }) => b.eventId)).toEqual([second.id]);
+    expect(cancelled.body.bookings.map((b: { id: string }) => b.id)).toEqual([a.body.booking.id]);
+    expect(both.body.pagination.total).toBe(1);
+  });
+
+  it('paginates', async () => {
+    const event = await createEventRecord({ seatsAvailable: 20 });
+    for (let i = 0; i < 3; i++) await book(userToken, { eventId: event.id, tickets: 1 });
+
+    const res = await listAll(adminToken, { page: 2, pageSize: 2 });
+
+    expect(res.body.bookings).toHaveLength(1);
+    expect(res.body.pagination).toEqual({ page: 2, pageSize: 2, total: 3, totalPages: 2 });
+  });
+
+  it('returns 403 for a regular user', async () => {
+    const res = await listAll(userToken);
+
+    expect(res.status).toBe(403);
+  });
+
+  it('returns 401 without a token', async () => {
+    const res = await request(app).get('/api/bookings');
+
+    expect(res.status).toBe(401);
+  });
+
+  it.each<[string, Record<string, string | number>]>([
+    ['unknown status', { status: 'PENDING' }],
+    ['eventId that is not a UUID', { eventId: 'abc' }],
+    ['page 0', { page: 0 }],
+  ])('returns 400 for %s', async (_label, query) => {
+    const res = await listAll(adminToken, query);
+
+    expect(res.status).toBe(400);
+  });
+});

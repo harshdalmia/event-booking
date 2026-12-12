@@ -5,7 +5,7 @@ import type { Role, User } from '@prisma/client';
 import { app } from '../../src/app';
 import { prisma } from './db';
 
-const PASSWORD = 'Password123!';
+export const PASSWORD = 'Password123!';
 
 /** Insert a user directly (low bcrypt cost to keep tests fast). */
 export async function createUser(role: Role = 'USER'): Promise<User> {
