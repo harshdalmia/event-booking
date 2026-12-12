@@ -1,7 +1,7 @@
 import { Prisma, type Event } from '@prisma/client';
 import { prisma } from '../../config/db';
 import { ConflictError, NotFoundError } from '../../errors';
-import type { CreateEventInput, ListEventsQuery, UpdateEventInput } from './events.schemas';
+import type { AddSeatsInput, CreateEventInput, ListEventsQuery, UpdateEventInput } from './events.schemas';
 
 const DUPLICATE_CODE = 'An event with this event code already exists';
 const NOT_FOUND = 'Event not found';
@@ -33,6 +33,19 @@ export async function updateEvent(id: string, input: UpdateEventInput): Promise<
     // Keeping the event's own code is not a conflict: the unique index only
     // fires when a *different* row already has the code.
     if (isPrismaError(err, 'P2002')) throw new ConflictError(DUPLICATE_CODE);
+    if (isPrismaError(err, 'P2025')) throw new NotFoundError(NOT_FOUND);
+    throw err;
+  }
+}
+
+export async function addSeats(id: string, input: AddSeatsInput): Promise<EventDto> {
+  try {
+    const event = await prisma.event.update({
+      where: { id },
+      data: { seatsAvailable: { increment: input.seats } },
+    });
+    return toEventDto(event);
+  } catch (err) {
     if (isPrismaError(err, 'P2025')) throw new NotFoundError(NOT_FOUND);
     throw err;
   }

@@ -18,6 +18,11 @@ export async function update(req: Request<{ id: string }>, res: Response): Promi
   res.status(200).json({ event });
 }
 
+export async function addSeats(req: Request<{ id: string }>, res: Response): Promise<void> {
+  const event = await eventsService.addSeats(req.params.id, req.body);
+  res.status(200).json({ event });
+}
+
 export async function remove(req: Request<{ id: string }>, res: Response): Promise<void> {
   await eventsService.deleteEvent(req.params.id);
   res.status(204).send();

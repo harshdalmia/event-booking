@@ -44,6 +44,12 @@ export const listEventsQuerySchema = z
     path: ['from'],
   });
 
+export const addSeatsSchema = z.object({
+  // Strict number: "5" is rejected, not coerced.
+  seats: z.number().int().positive().max(1_000_000),
+});
+
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;
+export type AddSeatsInput = z.infer<typeof addSeatsSchema>;
