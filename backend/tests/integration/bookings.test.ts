@@ -1,0 +1,289 @@
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { Event, Prisma } from '@prisma/client';
+import { app } from '../../src/app';
+import { prisma, resetDb } from '../helpers/db';
+import { loginAs } from '../helpers/auth';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function daysFromNow(days: number): Date {
+  return new Date(Date.now() + days * DAY_MS);
+}
+
+/** Insert an event directly so bookings tests don't depend on the events API. */
+function createEventRecord(overrides: Partial<Prisma.EventCreateInput> = {}): Promise<Event> {
+  return prisma.event.create({
+    data: {
+      eventCode: `EVT-${randomUUID().slice(0, 8)}`,
+      name: 'Rock Night',
+      venue: 'Arena Hall',
+      category: 'CONCERT',
+      startsAt: daysFromNow(10),
+      ticketPrice: 49.99,
+      seatsAvailable: 10,
+      ...overrides,
+    },
+  });
+}
+
+async function seatsLeft(eventId: string): Promise<number> {
+  const event = await prisma.event.findUniqueOrThrow({ where: { id: eventId } });
+  return event.seatsAvailable;
+}
+
+function book(token: string, body: Record<string, unknown>) {
+  return request(app).post('/api/bookings').set('Authorization', `Bearer ${token}`).send(body);
+}
+
+function myBookings(token: string) {
+  return request(app).get('/api/bookings/me').set('Authorization', `Bearer ${token}`);
+}
+
+function cancel(token: string, bookingId: string) {
+  return request(app).patch(`/api/bookings/${bookingId}/cancel`).set('Authorization', `Bearer ${token}`);
+}
+
+function addSeats(token: string, eventId: string, body: Record<string, unknown>) {
+  return request(app).post(`/api/events/${eventId}/seats`).set('Authorization', `Bearer ${token}`).send(body);
+}
+
+let userToken: string;
+let userId: string;
+
+beforeEach(async () => {
+  await resetDb();
+  const { user, token } = await loginAs('USER');
+  userToken = token;
+  userId = user.id;
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+describe('POST /api/bookings', () => {
+  it('creates a booking (201), decreases seats and sets total = price × tickets', async () => {
+    const event = await createEventRecord({ ticketPrice: 49.99, seatsAvailable: 10 });
+
+    const res = await book(userToken, { eventId: event.id, tickets: 3 });
+
+    expect(res.status).toBe(201);
+    expect(res.body.booking).toMatchObject({
+      id: expect.any(String),
+      userId,
+      eventId: event.id,
+      tickets: 3,
+      totalPrice: 149.97,
+      status: 'CONFIRMED',
+      bookedAt: expect.any(String),
+      cancelledAt: null,
+    });
+    expect(await seatsLeft(event.id)).toBe(7);
+  });
+
+  it('allows booking exactly the seats that are left', async () => {
+    const event = await createEventRecord({ seatsAvailable: 4 });
+
+    const res = await book(userToken, { eventId: event.id, tickets: 4 });
+
+    expect(res.status).toBe(201);
+    expect(await seatsLeft(event.id)).toBe(0);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['0 tickets', { tickets: 0 }],
+    ['-1 tickets', { tickets: -1 }],
+    ['2.5 tickets', { tickets: 2.5 }],
+    ['tickets as a string "2"', { tickets: '2' }],
+    ['missing tickets', {}],
+    ['more tickets than seats left', { tickets: 11 }],
+  ])('returns 400 for %s and leaves seats unchanged', async (_label, body) => {
+    const event = await createEventRecord({ seatsAvailable: 10 });
+
+    const res = await book(userToken, { eventId: event.id, ...body });
+
+    expect(res.status).toBe(400);
+    expect(await seatsLeft(event.id)).toBe(10);
+    expect(await prisma.booking.count()).toBe(0);
+  });
+
+  it('returns 400 for an event that has already started', async () => {
+    const event = await createEventRecord({ startsAt: daysFromNow(-1), seatsAvailable: 10 });
+
+    const res = await book(userToken, { eventId: event.id, tickets: 1 });
+
+    expect(res.status).toBe(400);
+    expect(await seatsLeft(event.id)).toBe(10);
+  });
+
+  it('returns 404 for an event that does not exist', async () => {
+    const res = await book(userToken, { eventId: randomUUID(), tickets: 1 });
+
+    expect(res.status).toBe(404);
+  });
+
+  it('returns 401 without a token', async () => {
+    const event = await createEventRecord();
+
+    const res = await request(app).post('/api/bookings').send({ eventId: event.id, tickets: 1 });
+
+    expect(res.status).toBe(401);
+  });
+
+  it('keeps the total fixed when the ticket price changes later', async () => {
+    const event = await createEventRecord({ ticketPrice: 49.99 });
+    const created = await book(userToken, { eventId: event.id, tickets: 2 });
+
+    await prisma.event.update({ where: { id: event.id }, data: { ticketPrice: 199 } });
+
+    const res = await myBookings(userToken);
+    const booking = res.body.bookings.find((b: { id: string }) => b.id === created.body.booking.id);
+    expect(booking.totalPrice).toBe(99.98);
+  });
+
+  it('lets exactly one of several concurrent bookings take the last seats', async () => {
+    const event = await createEventRecord({ seatsAvailable: 2 });
+    const users = await Promise.all(Array.from({ length: 5 }, () => loginAs('USER')));
+
+    const results = await Promise.all(users.map(({ token }) => book(token, { eventId: event.id, tickets: 2 })));
+
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((s) => s === 201)).toHaveLength(1);
+    expect(statuses.filter((s) => s !== 201).every((s) => s === 400)).toBe(true);
+    expect(await seatsLeft(event.id)).toBe(0);
+    expect(await prisma.booking.count({ where: { status: 'CONFIRMED' } })).toBe(1);
+  });
+});
+
+describe('GET /api/bookings/me', () => {
+  it("returns only the caller's bookings", async () => {
+    const event = await createEventRecord({ seatsAvailable: 20 });
+    const other = await loginAs('USER');
+    const mine1 = await book(userToken, { eventId: event.id, tickets: 1 });
+    const mine2 = await book(userToken, { eventId: event.id, tickets: 2 });
+    await book(other.token, { eventId: event.id, tickets: 3 });
+
+    const res = await myBookings(userToken);
+
+    expect(res.status).toBe(200);
+    const ids = res.body.bookings.map((b: { id: string }) => b.id).sort();
+    expect(ids).toEqual([mine1.body.booking.id, mine2.body.booking.id].sort());
+    expect(res.body.bookings.every((b: { userId: string }) => b.userId === userId)).toBe(true);
+  });
+
+  it('returns 401 without a token', async () => {
+    const res = await request(app).get('/api/bookings/me');
+
+    expect(res.status).toBe(401);
+  });
+});
+
+describe('PATCH /api/bookings/:id/cancel', () => {
+  it('marks the booking cancelled and gives the seats back', async () => {
+    const event = await createEventRecord({ seatsAvailable: 10 });
+    const created = await book(userToken, { eventId: event.id, tickets: 3 });
+    expect(await seatsLeft(event.id)).toBe(7);
+
+    const res = await cancel(userToken, created.body.booking.id);
+
+    expect(res.status).toBe(200);
+    expect(res.body.booking).toMatchObject({
+      id: created.body.booking.id,
+      status: 'CANCELLED',
+      cancelledAt: expect.any(String),
+    });
+    expect(await seatsLeft(event.id)).toBe(10);
+  });
+
+  it("returns 403 when cancelling another user's booking", async () => {
+    const event = await createEventRecord({ seatsAvailable: 10 });
+    const other = await loginAs('USER');
+    const theirs = await book(other.token, { eventId: event.id, tickets: 2 });
+
+    const res = await cancel(userToken, theirs.body.booking.id);
+
+    expect(res.status).toBe(403);
+    const stored = await prisma.booking.findUniqueOrThrow({ where: { id: theirs.body.booking.id } });
+    expect(stored.status).toBe('CONFIRMED');
+    expect(await seatsLeft(event.id)).toBe(8);
+  });
+
+  it('returns 409 when cancelling twice, and does not give seats back twice', async () => {
+    const event = await createEventRecord({ seatsAvailable: 10 });
+    const created = await book(userToken, { eventId: event.id, tickets: 3 });
+    await cancel(userToken, created.body.booking.id);
+
+    const res = await cancel(userToken, created.body.booking.id);
+
+    expect(res.status).toBe(409);
+    expect(await seatsLeft(event.id)).toBe(10);
+  });
+
+  it('returns 400 when the event has already started', async () => {
+    const event = await createEventRecord({ seatsAvailable: 10 });
+    const created = await book(userToken, { eventId: event.id, tickets: 3 });
+    await prisma.event.update({ where: { id: event.id }, data: { startsAt: daysFromNow(-1) } });
+
+    const res = await cancel(userToken, created.body.booking.id);
+
+    expect(res.status).toBe(400);
+    const stored = await prisma.booking.findUniqueOrThrow({ where: { id: created.body.booking.id } });
+    expect(stored.status).toBe('CONFIRMED');
+    expect(await seatsLeft(event.id)).toBe(7);
+  });
+
+  it('returns 404 for a booking that does not exist', async () => {
+    const res = await cancel(userToken, randomUUID());
+
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('POST /api/events/:id/seats (add seats)', () => {
+  let adminToken: string;
+
+  beforeEach(async () => {
+    ({ token: adminToken } = await loginAs('ADMIN'));
+  });
+
+  it('lets an admin add seats to an event', async () => {
+    const event = await createEventRecord({ seatsAvailable: 10 });
+
+    const res = await addSeats(adminToken, event.id, { seats: 5 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.event).toMatchObject({ id: event.id, seatsAvailable: 15 });
+    expect(await seatsLeft(event.id)).toBe(15);
+  });
+
+  it('returns 403 for a regular user', async () => {
+    const event = await createEventRecord({ seatsAvailable: 10 });
+
+    const res = await addSeats(userToken, event.id, { seats: 5 });
+
+    expect(res.status).toBe(403);
+    expect(await seatsLeft(event.id)).toBe(10);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['0 seats', { seats: 0 }],
+    ['negative seats', { seats: -3 }],
+    ['non-integer seats', { seats: 2.5 }],
+    ['seats as a string', { seats: '5' }],
+    ['missing seats', {}],
+  ])('returns 400 for %s', async (_label, body) => {
+    const event = await createEventRecord({ seatsAvailable: 10 });
+
+    const res = await addSeats(adminToken, event.id, body);
+
+    expect(res.status).toBe(400);
+    expect(await seatsLeft(event.id)).toBe(10);
+  });
+
+  it('returns 404 for an event that does not exist', async () => {
+    const res = await addSeats(adminToken, randomUUID(), { seats: 5 });
+
+    expect(res.status).toBe(404);
+  });
+});
