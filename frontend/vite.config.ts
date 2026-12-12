@@ -16,5 +16,12 @@ export default defineConfig({
     globals: true,
     setupFiles: './src/test/setup.ts',
     css: true,
+    poolOptions: {
+      forks: {
+        // Node 25+ ships its own localStorage, which hides jsdom's and is undefined
+        // unless --localstorage-file is given. Turn it off so tests get the browser one.
+        execArgv: ['--no-experimental-webstorage'],
+      },
+    },
   },
 });
