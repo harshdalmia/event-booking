@@ -56,3 +56,38 @@ export function bookingFixture(
     },
   };
 }
+
+let eventSeq = 0;
+
+/** An event as the events API returns it. */
+export function eventFixture(
+  overrides: Partial<{
+    id: string;
+    eventCode: string;
+    name: string;
+    venue: string;
+    category: 'CONCERT' | 'CONFERENCE' | 'SPORTS' | 'THEATRE';
+    startsAt: string;
+    ticketPrice: number;
+    seatsAvailable: number;
+  }> = {},
+) {
+  eventSeq += 1;
+  return {
+    id: `event-${eventSeq}`,
+    eventCode: `EVT-${eventSeq}`,
+    name: 'Rock Night',
+    venue: 'Arena Hall',
+    category: 'CONCERT' as const,
+    startsAt: daysFromNow(10),
+    ticketPrice: 499,
+    seatsAvailable: 40,
+    createdAt: daysFromNow(-30),
+    updatedAt: daysFromNow(-30),
+    ...overrides,
+  };
+}
+
+export function pageOf<T>(items: T[], page = 1, pageSize = 12, total = items.length) {
+  return { page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
+}
