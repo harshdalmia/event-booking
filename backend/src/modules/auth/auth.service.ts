@@ -1,10 +1,12 @@
+import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { Prisma, type User } from '@prisma/client';
 import { prisma } from '../../config/db';
 import { env } from '../../config/env';
-import { ConflictError, UnauthorizedError } from '../../errors';
-import type { LoginInput, RegisterInput } from './auth.schemas';
+import { ConflictError, UnauthorizedError, ValidationError } from '../../errors';
+import { mailer } from '../../services/mailer';
+import type { LoginInput, RegisterInput, ResetPasswordInput } from './auth.schemas';
 
 const SALT_ROUNDS = 10;
 const INVALID_CREDENTIALS = 'Invalid email or password';
@@ -66,4 +68,56 @@ export async function getMe(userId: string): Promise<PublicUser> {
     throw new UnauthorizedError('Invalid or expired token');
   }
   return toPublicUser(user);
+}
+
+const INVALID_RESET_LINK = 'This reset link is invalid or has expired. Please request a new one.';
+
+function hashResetToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+/**
+ * Emails a single-use reset link if the account exists. Says nothing either way,
+ * so the response can't be used to find out which emails are registered.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user) return;
+
+  const token = randomBytes(32).toString('hex');
+  await prisma.$transaction([
+    // Only the newest link works.
+    prisma.passwordResetToken.deleteMany({ where: { userId: user.id } }),
+    prisma.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashResetToken(token),
+        expiresAt: new Date(Date.now() + env.PASSWORD_RESET_TTL_MINUTES * 60_000),
+      },
+    }),
+  ]);
+
+  try {
+    await mailer.sendPasswordReset(user.email, `${env.APP_URL}/reset-password?token=${token}`);
+  } catch (err) {
+    // Don't reveal delivery problems to the caller; that would also reveal the account exists.
+    console.error('[auth] Failed to send password reset email', err);
+  }
+}
+
+export async function resetPassword(input: ResetPasswordInput): Promise<void> {
+  const tokenHash = hashResetToken(input.token);
+  const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);
+
+  await prisma.$transaction(async (tx) => {
+    // Claim the token in one statement, so two simultaneous requests can't both use it.
+    const { count } = await tx.passwordResetToken.updateMany({
+      where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
+      data: { usedAt: new Date() },
+    });
+    if (count === 0) throw new ValidationError(INVALID_RESET_LINK);
+
+    const record = await tx.passwordResetToken.findUniqueOrThrow({ where: { tokenHash } });
+    await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
+  });
 }
