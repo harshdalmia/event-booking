@@ -11,7 +11,7 @@ type EventDto = ReturnType<typeof eventFixture>;
 /** Shows the current URL so tests can check that filters are kept in it. */
 function UrlProbe() {
   const location = useLocation();
-  return <output data-testid="url">{location.pathname + location.search}</output>;
+  return <p data-testid="url">{location.pathname + location.search}</p>;
 }
 
 function renderEvents(route = '/') {
@@ -122,7 +122,7 @@ describe('EventsPage', () => {
       await user.type(screen.getByLabelText('Search events'), 'rock');
       await user.click(screen.getByRole('button', { name: 'Search' }));
 
-      await screen.findByText('/?q=rock', { selector: 'output' });
+      await screen.findByText('/?q=rock', { selector: '[data-testid="url"]' });
       expect(lastRequest(calls)).toEqual({
         pathname: '/api/events/search',
         params: { q: 'rock', page: '1', pageSize: '12' },
@@ -141,7 +141,7 @@ describe('EventsPage', () => {
       await user.type(screen.getByLabelText('Max price'), '500');
       await user.click(screen.getByRole('button', { name: 'Search' }));
 
-      await screen.findByText(/category=SPORTS/, { selector: 'output' });
+      await screen.findByText(/category=SPORTS/, { selector: '[data-testid="url"]' });
       expect(lastRequest(calls)).toEqual({
         pathname: '/api/events',
         params: {
@@ -195,7 +195,7 @@ describe('EventsPage', () => {
 
       await user.click(screen.getByRole('button', { name: 'Clear filters' }));
 
-      await screen.findByText('/', { selector: 'output' });
+      await screen.findByText('/', { selector: '[data-testid="url"]' });
       expect(screen.getByLabelText('Search events')).toHaveValue('');
       expect(screen.getByLabelText('Category')).toHaveValue('');
       expect(lastRequest(calls)).toEqual({ pathname: '/api/events', params: { page: '1', pageSize: '12' } });
@@ -245,7 +245,7 @@ describe('EventsPage', () => {
       await user.type(screen.getByLabelText('Search events'), 'rock');
       await user.click(screen.getByRole('button', { name: 'Search' }));
 
-      await screen.findByText('/?q=rock', { selector: 'output' });
+      await screen.findByText('/?q=rock', { selector: '[data-testid="url"]' });
       expect(lastRequest(calls).params.page).toBe('1');
     });
   });

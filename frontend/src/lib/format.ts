@@ -10,3 +10,18 @@ export function formatPrice(amount: number): string {
 export function formatDateTime(iso: string): string {
   return dateTimeFormatter.format(new Date(iso));
 }
+
+const CATEGORY_LABELS = {
+  CONCERT: 'Concert',
+  CONFERENCE: 'Conference',
+  SPORTS: 'Sports',
+  THEATRE: 'Theatre',
+} as const;
+
+export type CategoryValue = keyof typeof CATEGORY_LABELS;
+
+export const CATEGORIES = Object.keys(CATEGORY_LABELS) as CategoryValue[];
+
+export function categoryLabel(category: CategoryValue): string {
+  return CATEGORY_LABELS[category];
+}
