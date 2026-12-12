@@ -24,8 +24,11 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
 
+  const state = location.state as { from?: { pathname?: string }; message?: string } | null;
   // Where ProtectedRoute sent us from, so we can go back there after logging in.
-  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? '/';
+  const from = state?.from?.pathname ?? '/';
+  // A notice from the previous page, e.g. "Your password has been reset".
+  const notice = state?.message;
 
   // One rule covers both cases: already logged in, and just logged in successfully.
   if (user) return <Navigate to={from} replace />;
@@ -44,6 +47,11 @@ export function LoginPage() {
       <h1 className="mb-6 text-2xl font-semibold">Log in</h1>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
+        {notice && !serverError && (
+          <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">
+            {notice}
+          </p>
+        )}
         {serverError && (
           <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
             {serverError}
@@ -71,9 +79,14 @@ export function LoginPage() {
         </div>
 
         <div>
-          <label htmlFor="password" className="block text-sm font-medium">
-            Password
-          </label>
+          <div className="flex items-baseline justify-between">
+            <label htmlFor="password" className="block text-sm font-medium">
+              Password
+            </label>
+            <Link to="/forgot-password" className="text-sm text-indigo-600 underline">
+              Forgot password?
+            </Link>
+          </div>
           <input
             id="password"
             type="password"

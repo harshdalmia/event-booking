@@ -35,6 +35,20 @@ describe('LoginPage', () => {
     expect(screen.getByRole('link', { name: /sign up/i })).toHaveAttribute('href', '/register');
   });
 
+  it('links to the forgot password page', () => {
+    mockApi({});
+    renderLogin();
+
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password');
+  });
+
+  it('shows a message passed by the previous page, such as after a password reset', () => {
+    mockApi({});
+    renderLogin({ route: { pathname: '/login', state: { message: 'Your password has been reset.' } } });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Your password has been reset.');
+  });
+
   it('validates before sending anything', async () => {
     const { calls } = mockApi({});
     const { user } = renderLogin();
