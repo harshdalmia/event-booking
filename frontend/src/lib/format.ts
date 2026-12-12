@@ -1,0 +1,12 @@
+const priceFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+const dateTimeFormatter = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
+/** 1234.5 → "₹1,234.50" */
+export function formatPrice(amount: number): string {
+  return priceFormatter.format(amount);
+}
+
+/** ISO string → "12 Jan 2027, 7:30 pm" in the viewer's time zone. */
+export function formatDateTime(iso: string): string {
+  return dateTimeFormatter.format(new Date(iso));
+}
