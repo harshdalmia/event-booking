@@ -54,6 +54,19 @@ describe('POST /api/auth/register', () => {
     expect(await bcrypt.compare(validUser.password, stored!.passwordHash)).toBe(true);
   });
 
+  it('ignores a role in the body, so nobody can register as admin', async () => {
+    const res = await register({ ...validUser, role: 'ADMIN' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.user.role).toBe('USER');
+    const stored = await prisma.user.findUniqueOrThrow({ where: { email: validUser.email } });
+    expect(stored.role).toBe('USER');
+
+    const loginRes = await login({ email: validUser.email, password: validUser.password });
+    const payload = jwt.decode(loginRes.body.token) as jwt.JwtPayload;
+    expect(payload.role).toBe('USER');
+  });
+
   it('returns 409 when the email is already registered', async () => {
     await register();
 
@@ -149,6 +162,16 @@ describe('protected routes (GET /api/auth/me)', () => {
 });
 
 describe('admin routes', () => {
+  it.each([
+    ['no token', undefined],
+    ['an invalid token', 'Bearer not.a.jwt'],
+  ])('returns 401 with %s (POST /api/events)', async (_label, header) => {
+    const req = request(app).post('/api/events').send({});
+    const res = header ? await req.set('Authorization', header) : await req;
+
+    expect(res.status).toBe(401);
+  });
+
   it('returns 403 when a regular user hits an admin route (POST /api/events)', async () => {
     const token = await registerAndLogin();
 

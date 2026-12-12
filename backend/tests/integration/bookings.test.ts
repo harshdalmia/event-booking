@@ -220,6 +220,19 @@ describe('PATCH /api/bookings/:id/cancel', () => {
     expect(await seatsLeft(event.id)).toBe(10);
   });
 
+  it('returns seats only once when the same booking is cancelled twice at the same time', async () => {
+    const event = await createEventRecord({ seatsAvailable: 10 });
+    const created = await book(userToken, { eventId: event.id, tickets: 3 });
+
+    const results = await Promise.all([
+      cancel(userToken, created.body.booking.id),
+      cancel(userToken, created.body.booking.id),
+    ]);
+
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await seatsLeft(event.id)).toBe(10);
+  });
+
   it('returns 400 when the event has already started', async () => {
     const event = await createEventRecord({ seatsAvailable: 10 });
     const created = await book(userToken, { eventId: event.id, tickets: 3 });

@@ -80,6 +80,7 @@ describe('POST /api/events (create)', () => {
     const res = await createEvent(eventPayload({ name: 'Different name' }));
 
     expect(res.status).toBe(409);
+    expect(res.body.message).toMatch(/event code/i);
     expect(await prisma.event.count()).toBe(1);
   });
 
@@ -112,6 +113,7 @@ describe('PATCH /api/events/:id (update)', () => {
     const res = await updateEvent(mine.body.event.id, { eventCode: 'TAKEN-1' });
 
     expect(res.status).toBe(409);
+    expect(res.body.message).toMatch(/event code/i);
     const stored = await prisma.event.findUniqueOrThrow({ where: { id: mine.body.event.id } });
     expect(stored.eventCode).toBe('MINE-1');
   });
