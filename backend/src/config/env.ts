@@ -1,10 +1,15 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { parseMailbox } from '../common/mailbox';
+
+const MIN_PRODUCTION_SECRET_LENGTH = 32;
 
 const envSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().nonnegative().default(0),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
+  /** Folder with the frontend build, served by the API in production (e.g. ../frontend/dist). */
+  STATIC_DIR: optionalString(),
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(1),
   JWT_EXPIRES_IN: z.string().default('1d'),
@@ -26,11 +31,38 @@ const envSchema = z.object({
   /** Leave both empty for servers without login, such as Mailpit. */
   SMTP_USER: optionalString(),
   SMTP_PASS: optionalString(),
+  /** Email over HTTPS instead of SMTP, for hosts that block SMTP (e.g. Render's free tier). */
+  BREVO_API_KEY: optionalString(),
   /** Sender shown in emails, e.g. "EventBooking <you@gmail.com>". */
   MAIL_FROM: optionalString(),
 }).superRefine((env, ctx) => {
-  if (env.SMTP_HOST && !env.MAIL_FROM) {
-    ctx.addIssue({ code: 'custom', path: ['MAIL_FROM'], message: 'MAIL_FROM is required when SMTP_HOST is set' });
+  if (env.NODE_ENV === 'production' && env.JWT_SECRET.length < MIN_PRODUCTION_SECRET_LENGTH) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['JWT_SECRET'],
+      message: `JWT_SECRET must be at least ${MIN_PRODUCTION_SECRET_LENGTH} characters in production`,
+    });
+  }
+  if (env.SMTP_HOST && env.BREVO_API_KEY) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['BREVO_API_KEY'],
+      message: 'Set either SMTP_HOST or BREVO_API_KEY, not both',
+    });
+  }
+  if ((env.SMTP_HOST || env.BREVO_API_KEY) && !env.MAIL_FROM) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MAIL_FROM'],
+      message: 'MAIL_FROM is required when SMTP_HOST or BREVO_API_KEY is set',
+    });
+  }
+  if (env.MAIL_FROM && !parseMailbox(env.MAIL_FROM)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['MAIL_FROM'],
+      message: 'MAIL_FROM must be an email address, optionally with a name: Name <you@example.com>',
+    });
   }
   if (Boolean(env.SMTP_USER) !== Boolean(env.SMTP_PASS)) {
     ctx.addIssue({ code: 'custom', path: ['SMTP_USER'], message: 'Set SMTP_USER and SMTP_PASS together, or neither' });

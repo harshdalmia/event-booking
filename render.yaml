@@ -1,0 +1,40 @@
+# Render Blueprint: one free web service that runs the API and serves the React build.
+# The database is on Neon (free); its connection string is entered in the Render dashboard.
+services:
+  - type: web
+    name: event-booking
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: >-
+      npm ci --prefix frontend --include=dev &&
+      npm run build --prefix frontend &&
+      npm ci --prefix backend --include=dev &&
+      npm run build --prefix backend
+    # Applies new migrations, then starts the server.
+    startCommand: npm run start:prod --prefix backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STATIC_DIR
+        value: ../frontend/dist
+      # Render puts one proxy in front of the app; needed for correct client IPs in rate limiting.
+      - key: TRUST_PROXY
+        value: "1"
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: JWT_SECRET
+        generateValue: true
+      # Entered in the dashboard when the Blueprint is created:
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false

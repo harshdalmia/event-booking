@@ -1,5 +1,6 @@
 import { createTransport } from 'nodemailer';
 import { env, type Env } from '../config/env';
+import { parseMailbox } from '../common/mailbox';
 
 export interface SmtpConfig {
   host: string;
@@ -15,8 +16,15 @@ export interface MailConfig {
   resetTtlMinutes: number;
   /** IANA time zone for dates in emails, e.g. Asia/Kolkata. */
   timeZone: string;
-  /** Not set: no email is sent (development prints a summary instead). */
+  /** Neither set: no email is sent (development prints a summary instead). */
   smtp?: SmtpConfig;
+  /** Brevo's HTTPS API: for hosts that block SMTP, such as Render's free tier. */
+  brevo?: BrevoConfig;
+}
+
+export interface BrevoConfig {
+  apiKey: string;
+  from: string;
 }
 
 export interface SmtpOptions {
@@ -61,7 +69,9 @@ export interface Mailer {
 }
 
 type MailEnv = Pick<Env, 'NODE_ENV' | 'PASSWORD_RESET_TTL_MINUTES'> &
-  Partial<Pick<Env, 'APP_TIMEZONE' | 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'MAIL_FROM'>>;
+  Partial<
+    Pick<Env, 'APP_TIMEZONE' | 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'BREVO_API_KEY' | 'MAIL_FROM'>
+  >;
 
 export function mailConfigFromEnv(source: MailEnv): MailConfig {
   const smtp =
@@ -74,16 +84,50 @@ export function mailConfigFromEnv(source: MailEnv): MailConfig {
           from: source.MAIL_FROM,
         }
       : undefined;
+  const brevo =
+    source.BREVO_API_KEY && source.MAIL_FROM ? { apiKey: source.BREVO_API_KEY, from: source.MAIL_FROM } : undefined;
 
   return {
     nodeEnv: source.NODE_ENV,
     resetTtlMinutes: source.PASSWORD_RESET_TTL_MINUTES,
     timeZone: source.APP_TIMEZONE ?? 'Asia/Kolkata',
     smtp,
+    brevo,
   };
 }
 
 const nodemailerTransport: CreateTransport = (options) => createTransport(options);
+
+const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
+
+type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** Sends through Brevo's transactional email API over HTTPS (port 443), which hosts don't block. */
+export function brevoTransport(apiKey: string, fetchFn: Fetch = (url, init) => fetch(url, init)): Transport {
+  return {
+    async sendMail(message) {
+      const sender = parseMailbox(message.from);
+      if (!sender) throw new Error(`Invalid sender address: ${message.from}`);
+
+      const res = await fetchFn(BREVO_URL, {
+        method: 'POST',
+        headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: message.to }],
+          subject: message.subject,
+          textContent: message.text,
+          htmlContent: message.html,
+        }),
+      });
+
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(`Brevo rejected the email (${res.status}): ${body.message ?? res.statusText}`);
+      }
+    },
+  };
+}
 
 interface Email {
   subject: string;
@@ -93,23 +137,28 @@ interface Email {
 
 /**
  * Outgoing email. With SMTP configured it sends real email through any provider
- * (Gmail, Resend, Brevo...) or a local catcher like Mailpit. Without it, development
+ * (Gmail, Resend, Brevo...) or a local catcher like Mailpit. With BREVO_API_KEY it sends
+ * over HTTPS instead, for hosts that block SMTP. Without it, development
  * prints a summary to the console so the flows can still be tried.
  *
  * Delivery errors are passed to the caller, which decides what the user sees.
  */
 export function createMailer(config: MailConfig, makeTransport: CreateTransport = nodemailerTransport): Mailer {
-  const { smtp } = config;
+  const sender = config.brevo ?? config.smtp;
   // Created once: nodemailer opens connections only when sending.
-  const transport = smtp ? makeTransport(smtpOptions(smtp)) : undefined;
+  const transport = config.brevo
+    ? brevoTransport(config.brevo.apiKey)
+    : config.smtp
+      ? makeTransport(smtpOptions(config.smtp))
+      : undefined;
 
   /**
    * devSummary is printed in development when there is no SMTP. It may contain secrets
    * (the reset link), so it is never printed in production.
    */
   async function deliver(to: string, email: Email, devSummary: string): Promise<void> {
-    if (smtp && transport) {
-      await transport.sendMail({ from: smtp.from, to, ...email });
+    if (sender && transport) {
+      await transport.sendMail({ from: sender.from, to, ...email });
       return;
     }
 
