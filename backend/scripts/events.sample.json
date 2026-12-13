@@ -1,0 +1,92 @@
+[
+  {
+    "eventCode": "SUNSET-JAZZ-2027",
+    "name": "Sunset Jazz Evening",
+    "venue": "Riverside Amphitheatre, Mumbai",
+    "category": "CONCERT",
+    "startsAt": "2027-01-23T19:00:00+05:30",
+    "ticketPrice": 1200,
+    "seatsAvailable": 300
+  },
+  {
+    "eventCode": "INDIE-NIGHTS-BLR",
+    "name": "Indie Nights Live",
+    "venue": "The Courtyard, Bengaluru",
+    "category": "CONCERT",
+    "startsAt": "2027-02-06T20:00:00+05:30",
+    "ticketPrice": 899,
+    "seatsAvailable": 250
+  },
+  {
+    "eventCode": "CLASSICAL-RAGAS-27",
+    "name": "An Evening of Classical Ragas",
+    "venue": "Heritage Music Hall, Kolkata",
+    "category": "CONCERT",
+    "startsAt": "2027-03-13T18:30:00+05:30",
+    "ticketPrice": 650,
+    "seatsAvailable": 180
+  },
+  {
+    "eventCode": "DEVSUMMIT-2027",
+    "name": "Developer Summit 2027",
+    "venue": "Convention Centre, Hyderabad",
+    "category": "CONFERENCE",
+    "startsAt": "2027-02-18T09:30:00+05:30",
+    "ticketPrice": 2499,
+    "seatsAvailable": 500
+  },
+  {
+    "eventCode": "STARTUP-FORUM-27",
+    "name": "Startup Founders Forum",
+    "venue": "Tech Park Auditorium, Pune",
+    "category": "CONFERENCE",
+    "startsAt": "2027-03-04T10:00:00+05:30",
+    "ticketPrice": 1499,
+    "seatsAvailable": 220
+  },
+  {
+    "eventCode": "CITY-MARATHON-27",
+    "name": "City Half Marathon",
+    "venue": "Marine Drive Start Line, Mumbai",
+    "category": "SPORTS",
+    "startsAt": "2027-01-31T05:30:00+05:30",
+    "ticketPrice": 750,
+    "seatsAvailable": 2000
+  },
+  {
+    "eventCode": "T20-FINAL-27",
+    "name": "Club T20 Cricket Final",
+    "venue": "Green Park Stadium, Delhi",
+    "category": "SPORTS",
+    "startsAt": "2027-02-27T15:00:00+05:30",
+    "ticketPrice": 400,
+    "seatsAvailable": 5000
+  },
+  {
+    "eventCode": "HAMLET-REIMAGINED",
+    "name": "Hamlet, Reimagined",
+    "venue": "Prithvi Stage, Mumbai",
+    "category": "THEATRE",
+    "startsAt": "2027-01-16T19:30:00+05:30",
+    "ticketPrice": 600,
+    "seatsAvailable": 150
+  },
+  {
+    "eventCode": "COMEDY-OF-ERRORS-27",
+    "name": "The Comedy of Errors",
+    "venue": "Ranga Shankara, Bengaluru",
+    "category": "THEATRE",
+    "startsAt": "2027-03-20T19:00:00+05:30",
+    "ticketPrice": 500,
+    "seatsAvailable": 120
+  },
+  {
+    "eventCode": "FOLK-TALES-27",
+    "name": "Folk Tales of India: A Musical Play",
+    "venue": "Kamani Auditorium, Delhi",
+    "category": "THEATRE",
+    "startsAt": "2027-04-10T18:00:00+05:30",
+    "ticketPrice": 800,
+    "seatsAvailable": 200
+  }
+]
