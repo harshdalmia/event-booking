@@ -17,6 +17,20 @@ export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY);
 }
 
+type Listener = () => void;
+const unauthorizedListeners = new Set<Listener>();
+
+/**
+ * Called when a request that carried a token gets 401: the session has expired or been revoked.
+ * The token has already been cleared by then. Returns a function that unsubscribes.
+ */
+export function onUnauthorized(listener: Listener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
 /** Every failed request becomes one of these. status 0 means the server was never reached. */
 export class ApiError extends Error {
   readonly status: number;
@@ -61,6 +75,12 @@ export async function apiFetch<T>(path: string, { method = 'GET', body, signal }
   const data: unknown = await response.json().catch(() => undefined);
 
   if (!response.ok) {
+    // Only a 401 on a request that sent a token means the session is gone.
+    // A 401 without one (e.g. a wrong password at login) is just a normal error.
+    if (response.status === 401 && token) {
+      clearToken();
+      unauthorizedListeners.forEach((listener) => listener());
+    }
     const { message, details } = (data ?? {}) as { message?: unknown; details?: unknown };
     throw new ApiError(response.status, typeof message === 'string' ? message : GENERIC_ERROR, details);
   }

@@ -14,7 +14,7 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, sessionExpired } = useAuth();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -27,8 +27,9 @@ export function LoginPage() {
   const state = location.state as { from?: { pathname?: string }; message?: string } | null;
   // Where ProtectedRoute sent us from, so we can go back there after logging in.
   const from = state?.from?.pathname ?? '/';
-  // A notice from the previous page, e.g. "Your password has been reset".
-  const notice = state?.message;
+  // A notice from the previous page (e.g. "Your password has been reset"), or why they were logged out.
+  const notice =
+    state?.message ?? (sessionExpired ? 'Your session has expired. Please log in again.' : undefined);
 
   // One rule covers both cases: already logged in, and just logged in successfully.
   if (user) return <Navigate to={from} replace />;
