@@ -1,6 +1,6 @@
 # Event Booking
 
-A full-stack event booking app. Anyone can browse and search upcoming events; signed-in users book tickets and manage their bookings; admins create and manage events and see every booking.
+A full-stack event booking app. Anyone can browse and search upcoming events; signed-in users pick a ticket type, book and manage their bookings; admins create and manage events, their ticket tiers and every booking.
 
 **Live demo:** https://event-booking-wds1.onrender.com/ — the free server sleeps when idle, so the first visit can take up to a minute.
 
@@ -12,27 +12,53 @@ A full-stack event booking app. Anyone can browse and search upcoming events; si
 
 Regular users can register their own account on the site.
 
+## Screenshots
+
+![Events page: category chips, filters and ticket-style event cards](docs/screenshots/events.jpg)
+
+![Event page: description, live countdown, ticket tiers and the ticket stepper](docs/screenshots/event-tiers.jpg)
+
+<p>
+  <img src="docs/screenshots/phone-events.jpg" alt="Events page on a phone" width="260">
+  &nbsp;
+  <img src="docs/screenshots/phone-event.jpg" alt="Event page on a phone" width="260">
+</p>
+
+![My bookings, drawn as ticket stubs](docs/screenshots/my-bookings.jpg)
+
+![Admin: editing an event's details, description and ticket tiers](docs/screenshots/admin-edit.jpg)
+
 ## Features
 
 **Users**
 - Register, log in, and reset a forgotten password by email
-- Browse upcoming events with search, filters (name, venue, category, dates, price) and pagination
-- Book tickets on an event page; the total is shown before booking
-- Email confirmation for every booking
-- "My bookings" dashboard, with cancellation (seats go back to the event)
+- Browse upcoming events with search, filters (name, venue, category, dates, price) and pagination; one-click category chips
+- Each event has a photo (or a drawn poster for its category), a description and a live "starts in…" countdown
+- **Ticket tiers:** pick a ticket type such as Basic, Advanced or VIP, each with its own price, perks and seats; sold-out tiers can't be picked
+- Book with a −/+ ticket stepper; the total follows the tier and the count
+- Email confirmation for every booking, naming the ticket type
+- "My bookings" dashboard, with cancellation (seats go back to the tier)
 - Signed out automatically when a session expires or the password is reset elsewhere
 
 **Admins**
-- Create, edit and delete events; add seats to an event
+- Create, edit and delete events, with an image link (previewed live), a description and 1 to 5 ticket tiers
+- Rename and reprice tiers, add new ones, and add seats to a chosen tier
 - Switch between upcoming and past events
-- See every user's bookings, filtered by event and status
+- See every user's bookings, with the ticket type, filtered by event and status
+
+**Design**
+- One dark theme: warm near-black, off-white text and a single orange accent, with ticket-style cards and bookings
+- Bricolage Grotesque, Geist and Geist Mono, served with the app (no external font requests)
+- Responsive from phones to wide screens: the nav wraps, the filters stack, and the booking panel sits beside the event details on wide screens
+- "Selling fast" badges, loading skeletons, hover effects; animations respect "reduce motion"
 
 **Under the hood**
-- Bookings can never oversell: seats are taken with one conditional database update inside a transaction, so simultaneous bookings can't both take the last seat
+- Bookings can never oversell: seats are taken from the ticket tier with one conditional database update inside a transaction, so simultaneous bookings can't both take the last seat. The event's "from" price and total seats are kept in step with its tiers in the same transaction
 - Money is stored as `Decimal`, never as a float; a booking's total is fixed when it is made
 - Passwords hashed with bcrypt; reset links are single-use, expire after 30 minutes and only a SHA-256 hash is stored
 - A password reset logs out every existing session (token versions); role changes take effect at once
 - Login rate limiting, Helmet security headers, input validation with zod on every endpoint
+- Event images must be `https://` links (an `http://` image would be blocked on the https site); a broken image falls back to the drawn poster
 
 ## Tech stack
 
@@ -61,6 +87,7 @@ frontend/
     components/     shared UI (forms, pagination, event card, nav)
     api/            typed API client and TanStack Query hooks
     context/        signed-in user
+docs/screenshots/   images used in this README
 docker-compose.yml  PostgreSQL (dev + test) and Mailpit (local email inbox)
 render.yaml         Render deployment
 ```
@@ -94,7 +121,7 @@ Log in as the admin with the `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `backend/.e
 
 ## Tests
 
-The project was built test-first: every feature started as a commit of failing tests, followed by a commit with the code that makes them pass. Currently **319 backend** and **131 frontend** tests.
+The project was built test-first: every feature started as a commit of failing tests, followed by a commit with the code that makes them pass. Currently **361 backend** and **179 frontend** tests.
 
 ```bash
 # Backend: needs the test database from docker compose (port 5433)
@@ -130,6 +157,30 @@ All routes are under `/api`. 🔒 needs a logged-in user, 👑 needs an admin.
 | PATCH | `/bookings/:id/cancel` 🔒 | Cancel one of my bookings |
 | GET | `/bookings` 👑 | All bookings, filtered by event and status |
 
+**Events and tiers.** Every event has 1 to 5 ticket tiers. Its `ticketPrice` is the lowest tier price and `seatsAvailable` the seats left across all tiers; both are kept up to date by the server.
+
+```jsonc
+// POST /api/events
+{
+  "eventCode": "DEVSUMMIT-2027",
+  "name": "Developer Summit 2027",
+  "venue": "Convention Centre, Hyderabad",
+  "category": "CONFERENCE",                 // CONCERT | CONFERENCE | SPORTS | THEATRE
+  "startsAt": "2027-02-18T09:30:00+05:30",
+  "description": "A full day of talks…",     // optional, up to 2000 characters
+  "imageUrl": "https://images.unsplash.com/…", // optional, https only
+  "tiers": [                                 // 1 to 5, names must differ
+    { "name": "Basic", "price": 2499, "seatsAvailable": 400 },
+    { "name": "VIP", "price": 9999, "seatsAvailable": 10, "description": "Front-row seats" }
+  ]
+}
+// Or, for a single price: "ticketPrice": 499, "seatsAvailable": 100 (becomes one "General" tier)
+```
+
+- `PATCH /events/:id` takes the same details (`null` removes the image or description) and `tiers`: items with an `id` rename or reprice that tier, items without one add a new tier with its seats. Tiers can't be deleted, and an existing tier's seats only change through add seats.
+- `POST /events/:id/seats` takes `{ "seats": 5, "tierId": "…" }`; `tierId` is needed only when the event has more than one tier.
+- `POST /bookings` takes `{ "eventId": "…", "tierId": "…", "tickets": 2 }`; again `tierId` is needed only for events with several tiers. Booking lists include `tier: { id, name }`.
+
 ## Deployment
 
 The app runs as **one Render web service**: the Express API also serves the built React app, so the site and the API share one URL. [render.yaml](render.yaml) holds the setup.
@@ -149,10 +200,16 @@ The app runs as **one Render web service**: the Express API also serves the buil
 ```powershell
 cd backend
 $env:API_URL="https://event-booking-wds1.onrender.com"; $env:ADMIN_EMAIL="..."; $env:ADMIN_PASSWORD="..."
-npm run events:add -- scripts/events.sample.json
+npm run events:add -- scripts/events.sample.json            # add new events
+npm run events:add -- scripts/events.sample.json --update   # also update existing ones
 ```
 
-The whole file is checked before anything is sent, and events whose `eventCode` already exists are skipped, so it is safe to run again. See [scripts/events.sample.json](backend/scripts/events.sample.json) for the format.
+- The whole file is checked before anything is sent, so one mistake never leaves you with half the list added.
+- Events whose `eventCode` already exists are skipped, so it is safe to run again.
+- With `--update`, existing events get the file's name, venue, category, date, image and description instead. Their prices, seats and tiers are never changed, because bookings depend on them; change those on the admin page.
+- Each event uses the same format as `POST /api/events` above. [scripts/events.sample.json](backend/scripts/events.sample.json) has 10 events, six of them with tiers.
+
+**Photos** in the sample file are free [Unsplash](https://unsplash.com) photos by Jens Thekkeveettil, Yannis Papanastasopoulos, Kushali Bhagat, Alexandre Pellaes, Product School, Henry Ren, Zoshua Colah, Samiul Haque Bhuyan, Zara Photo and Rohit Dey.
 
 ## My AI Usage
 
@@ -187,6 +244,17 @@ The whole file is checked before anything is sent, and events whose `eventCode` 
 - helped me read a live error: I had pasted Brevo's SMTP key where the API key was needed
 
 **Extras.** I asked for a script to add many events to the live site at once, and for refactors such as shared form components.
+
+**Design and later features.** I asked Claude Code to redesign the frontend: darker, responsive, more interactive, and not looking AI-generated. I also asked for event images, seat tiers (Basic/Advanced/VIP) and descriptions. The same test-first workflow applied:
+- **Interactive pieces got tests first:** the ticket stepper, countdown, category chips and tier picker. The visual restyle had to keep every existing test passing.
+- **Checking the look, not just the tests.** Tests can't tell whether a page looks right, so Claude Code ran the app, took screenshots in a headless browser at desktop and phone sizes, and looked at them. That caught problems no test would have:
+  - a "Selling fast" badge covering the poster text
+  - admin table rows wrapping onto two lines
+  - overlapping posters on the login page
+  - a price that said "From" in one place but not the other
+- **Real photos for the sample events.** It searched Unsplash's public pages for free (not Unsplash+) photos matching each event. Then it downloaded small versions and looked at them to check each one really fits before adding the links.
+- **A safe migration for tiers.** Turning single-price events into tiers needed a database migration. The generated one would have failed on the live database, which already has bookings, so it was rewritten by hand: each existing event becomes one "General" tier and existing bookings are linked to it. It was tested on local data first.
+- **Tests that failed only sometimes.** While redesigning, a few tests failed now and then. The cause was tests checking for an API request before React Query had sent it; they now wait for it.
 
 ### Reflection
 
