@@ -23,5 +23,13 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
 
+  # Catches every email the app sends; read them at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
 volumes:
   pgdata:

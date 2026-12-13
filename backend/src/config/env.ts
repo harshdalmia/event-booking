@@ -14,6 +14,33 @@ const envSchema = z.object({
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
+
+  /** Outgoing email over SMTP. Leave SMTP_HOST empty to turn sending off. */
+  SMTP_HOST: optionalString(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  /** Leave both empty for servers without login, such as Mailpit. */
+  SMTP_USER: optionalString(),
+  SMTP_PASS: optionalString(),
+  /** Sender shown in emails, e.g. "EventBooking <you@gmail.com>". */
+  MAIL_FROM: optionalString(),
+}).superRefine((env, ctx) => {
+  if (env.SMTP_HOST && !env.MAIL_FROM) {
+    ctx.addIssue({ code: 'custom', path: ['MAIL_FROM'], message: 'MAIL_FROM is required when SMTP_HOST is set' });
+  }
+  if (Boolean(env.SMTP_USER) !== Boolean(env.SMTP_PASS)) {
+    ctx.addIssue({ code: 'custom', path: ['SMTP_USER'], message: 'Set SMTP_USER and SMTP_PASS together, or neither' });
+  }
 });
 
-export const env = envSchema.parse(process.env);
+/** An optional setting where an empty value (as in a copied .env.example) counts as not set. */
+function optionalString() {
+  return z.preprocess((value) => (value === '' ? undefined : value), z.string().optional());
+}
+
+export type Env = z.infer<typeof envSchema>;
+
+export function parseEnv(source: Record<string, string | undefined>): Env {
+  return envSchema.parse(source);
+}
+
+export const env = parseEnv(process.env);
