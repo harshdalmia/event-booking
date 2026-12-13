@@ -176,3 +176,14 @@ describe('MyBookingsPage (user dashboard)', () => {
     );
   });
 });
+
+describe('MyBookingsPage: tiers', () => {
+  it('shows which ticket type was booked', async () => {
+    mockMyBookings([bookingFixture({ tickets: 2, tier: { id: 'tier-vip', name: 'VIP' } }, { name: 'Arena Show' })]);
+
+    renderWithProviders(<MyBookingsPage />);
+
+    const card = (await screen.findByRole('heading', { name: 'Arena Show' })).closest('li')!;
+    expect(card).toHaveTextContent('VIP');
+  });
+});

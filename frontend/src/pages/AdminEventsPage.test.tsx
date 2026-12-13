@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { AdminEventsPage } from './AdminEventsPage';
 import { mockApi, pending, type MockRequest, type MockResponse } from '../test/mockApi';
 import { renderWithProviders } from '../test/utils';
-import { daysFromNow, eventFixture, pageOf } from '../test/fixtures';
+import { daysFromNow, eventFixture, pageOf, tieredEventFixture } from '../test/fixtures';
 
 type EventDto = ReturnType<typeof eventFixture>;
 
@@ -123,8 +123,7 @@ describe('AdminEventsPage', () => {
         venue: 'Blue Room',
         category: 'CONCERT',
         startsAt: new Date('2027-03-01T18:30').toISOString(),
-        ticketPrice: 299.5,
-        seatsAvailable: 80,
+        tiers: [{ name: 'General', price: 299.5, seatsAvailable: 80 }],
       });
     });
 
@@ -210,7 +209,11 @@ describe('AdminEventsPage', () => {
       expect(await screen.findByRole('row', { name: /Rock Night Live/ })).toBeInTheDocument();
       const patch = lastCall(calls, 'PATCH');
       expect(patch?.path).toBe('/api/events/e-1');
-      expect(patch?.body).toMatchObject({ eventCode: 'ROCK-1', name: 'Rock Night Live', ticketPrice: 499 });
+      expect(patch?.body).toMatchObject({
+        eventCode: 'ROCK-1',
+        name: 'Rock Night Live',
+        tiers: [{ id: expect.any(String), name: 'General', price: 499 }],
+      });
       expect(patch?.body).not.toHaveProperty('seatsAvailable');
     });
   });
@@ -401,5 +404,144 @@ describe('AdminEventsPage: event images', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(lastCall(calls, 'PATCH')?.body).toMatchObject({ imageUrl: null }));
+  });
+});
+
+describe('AdminEventsPage: tiers and descriptions', () => {
+  async function openCreateForm() {
+    const utils = renderWithProviders(<AdminEventsPage />);
+    await utils.user.click(await screen.findByRole('button', { name: 'New event' }));
+    return utils;
+  }
+
+  async function fillEventDetails(user: ReturnType<typeof renderWithProviders>['user']) {
+    await user.type(screen.getByLabelText('Event code'), 'ARENA-1');
+    await user.type(screen.getByLabelText('Name'), 'Arena Show');
+    await user.type(screen.getByLabelText('Venue'), 'Arena Hall');
+    await user.selectOptions(screen.getByLabelText('Category'), 'Concert');
+    await user.type(screen.getByLabelText('Starts at'), '2027-03-01T18:30');
+  }
+
+  function tier(n: number) {
+    return within(screen.getByRole('group', { name: `Tier ${n}` }));
+  }
+
+  it('starts with one "General" tier and can add more; sends them in order with their perks', async () => {
+    const { calls } = fakeEventsApi([]);
+    const { user } = await openCreateForm();
+    await fillEventDetails(user);
+
+    expect(tier(1).getByLabelText('Tier name')).toHaveValue('General');
+    await user.clear(tier(1).getByLabelText('Tier name'));
+    await user.type(tier(1).getByLabelText('Tier name'), 'Basic');
+    await user.type(tier(1).getByLabelText('Ticket price'), '499');
+    await user.type(tier(1).getByLabelText('Seats'), '100');
+    await user.click(screen.getByRole('button', { name: 'Add tier' }));
+    await user.type(tier(2).getByLabelText('Tier name'), 'VIP');
+    await user.type(tier(2).getByLabelText('Ticket price'), '2499');
+    await user.type(tier(2).getByLabelText('Seats'), '10');
+    await user.type(tier(2).getByLabelText('Perks (optional)'), 'Front row');
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await screen.findByRole('row', { name: /Arena Show/ });
+    expect(lastCall(calls, 'POST')?.body).toMatchObject({
+      tiers: [
+        { name: 'Basic', price: 499, seatsAvailable: 100 },
+        { name: 'VIP', price: 2499, seatsAvailable: 10, description: 'Front row' },
+      ],
+    });
+  });
+
+  it('removes a tier, but never the last one, and allows at most 5', async () => {
+    fakeEventsApi([]);
+    const { user } = await openCreateForm();
+
+    expect(screen.queryByRole('button', { name: /Remove tier/ })).not.toBeInTheDocument();
+    for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'Add tier' }));
+    expect(screen.getAllByRole('group', { name: /^Tier \d$/ })).toHaveLength(5);
+    expect(screen.getByRole('button', { name: 'Add tier' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Remove tier 3' }));
+
+    expect(screen.getAllByRole('group', { name: /^Tier \d$/ })).toHaveLength(4);
+  });
+
+  it('rejects two tiers with the same name before sending anything', async () => {
+    const { calls } = fakeEventsApi([]);
+    const { user } = await openCreateForm();
+    await fillEventDetails(user);
+    await user.type(tier(1).getByLabelText('Ticket price'), '499');
+    await user.type(tier(1).getByLabelText('Seats'), '100');
+    await user.click(screen.getByRole('button', { name: 'Add tier' }));
+    await user.type(tier(2).getByLabelText('Tier name'), 'general');
+    await user.type(tier(2).getByLabelText('Ticket price'), '999');
+    await user.type(tier(2).getByLabelText('Seats'), '10');
+
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    expect(await screen.findByText('Each tier needs a different name')).toBeInTheDocument();
+    expect(lastCall(calls, 'POST')).toBeUndefined();
+  });
+
+  it('sends a description when one is written, and leaves it out otherwise', async () => {
+    const { calls } = fakeEventsApi([]);
+    const { user } = await openCreateForm();
+    await fillEventDetails(user);
+    await user.type(tier(1).getByLabelText('Ticket price'), '499');
+    await user.type(tier(1).getByLabelText('Seats'), '100');
+    await user.type(screen.getByLabelText('Description (optional)'), 'Two hours of live music.');
+
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await screen.findByRole('row', { name: /Arena Show/ });
+    expect(lastCall(calls, 'POST')?.body).toMatchObject({ description: 'Two hours of live music.' });
+  });
+
+  it('on edit: shows existing tiers without seats, adds a new one, and clears the description (null)', async () => {
+    const event = tieredEventFixture({ id: 'e-1', name: 'Arena Show', description: 'Old text' });
+    const { calls } = fakeEventsApi([event]);
+    const { user } = renderWithProviders(<AdminEventsPage />);
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Arena Show' }));
+    expect(tier(3).getByLabelText('Tier name')).toHaveValue('VIP');
+    expect(tier(3).queryByLabelText('Seats')).not.toBeInTheDocument();
+    await user.clear(tier(1).getByLabelText('Ticket price'));
+    await user.type(tier(1).getByLabelText('Ticket price'), '599');
+    await user.click(screen.getByRole('button', { name: 'Add tier' }));
+    await user.type(tier(4).getByLabelText('Tier name'), 'Student');
+    await user.type(tier(4).getByLabelText('Ticket price'), '299');
+    await user.type(tier(4).getByLabelText('Seats'), '20');
+    await user.clear(screen.getByLabelText('Description (optional)'));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(lastCall(calls, 'PATCH')).toBeDefined());
+    const body = lastCall(calls, 'PATCH')!.body as { tiers: unknown[]; description: unknown };
+    expect(body.description).toBeNull();
+    expect(body.tiers).toEqual([
+      { id: 'tier-basic', name: 'Basic', price: 599, description: null },
+      { id: 'tier-advanced', name: 'Advanced', price: 999, description: 'Closer to the stage' },
+      { id: 'tier-vip', name: 'VIP', price: 2499, description: 'Front row and lounge access' },
+      { name: 'Student', price: 299, seatsAvailable: 20 },
+    ]);
+  });
+
+  it('shows "From" the lowest price for events with several tiers', async () => {
+    fakeEventsApi([tieredEventFixture({ id: 'e-1', name: 'Arena Show' })]);
+
+    renderWithProviders(<AdminEventsPage />);
+
+    expect(await screen.findByRole('row', { name: /Arena Show/ })).toHaveTextContent('From ₹499.00');
+  });
+
+  it('adds seats to a chosen tier when there are several', async () => {
+    const { calls } = fakeEventsApi([tieredEventFixture({ id: 'e-1', name: 'Arena Show' })]);
+    const { user } = renderWithProviders(<AdminEventsPage />);
+
+    await user.click(await screen.findByRole('button', { name: 'Add seats to Arena Show' }));
+    await user.selectOptions(screen.getByLabelText('Tier'), 'VIP');
+    await user.type(screen.getByLabelText('Seats to add'), '5');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+
+    await waitFor(() => expect(lastCall(calls, 'POST')?.body).toEqual({ seats: 5, tierId: 'tier-vip' }));
   });
 });

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { Route, Routes, useLocation } from 'react-router';
 import { EventDetailPage } from './EventDetailPage';
 import { mockApi, pending, type MockResponse } from '../test/mockApi';
 import { renderWithProviders } from '../test/utils';
-import { daysFromNow, eventFixture, jane } from '../test/fixtures';
+import { daysFromNow, eventFixture, jane, tieredEventFixture } from '../test/fixtures';
 
 type EventDto = ReturnType<typeof eventFixture>;
 
@@ -270,5 +270,91 @@ describe('EventDetailPage: countdown and image', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Rock Night' });
     expect(screen.getByTestId('event-poster')).toHaveAttribute('data-category', 'SPORTS');
+  });
+});
+
+describe('EventDetailPage: description', () => {
+  it('shows the description when there is one', async () => {
+    mockEvent(eventFixture({ id: 'e-1', description: 'Two hours of live jazz under the stars.' }));
+
+    renderDetail();
+
+    expect(await screen.findByText('Two hours of live jazz under the stars.')).toBeInTheDocument();
+  });
+});
+
+describe('EventDetailPage: ticket tiers', () => {
+  function picker() {
+    return screen.getByRole('radiogroup', { name: 'Ticket type' });
+  }
+
+  it('has no tier picker when there is only one tier', async () => {
+    mockEvent(eventFixture({ id: 'e-1' }));
+
+    renderDetail();
+
+    await screen.findByLabelText('Tickets');
+    expect(screen.queryByRole('radiogroup', { name: 'Ticket type' })).not.toBeInTheDocument();
+  });
+
+  it('lists every tier with its price, perks and seats, the first one picked', async () => {
+    mockEvent(tieredEventFixture({ id: 'e-1' }));
+
+    renderDetail();
+
+    await screen.findByRole('radiogroup', { name: 'Ticket type' });
+    const radios = within(picker()).getAllByRole('radio');
+    expect(radios).toHaveLength(3);
+    expect(within(picker()).getByRole('radio', { name: /Basic/ })).toBeChecked();
+    expect(picker()).toHaveTextContent('Advanced');
+    expect(picker()).toHaveTextContent('₹999.00');
+    expect(picker()).toHaveTextContent('Closer to the stage');
+    expect(picker()).toHaveTextContent('2 seats left');
+    // In the booking panel and in the Price detail.
+    expect(screen.getAllByText('From ₹499.00')).toHaveLength(2);
+  });
+
+  it("charges the picked tier's price and sends its id", async () => {
+    const { calls } = mockEvent(tieredEventFixture({ id: 'e-1' }), {
+      'POST /api/bookings': {
+        status: 201,
+        body: { booking: { id: 'b-1', eventId: 'e-1', tierId: 'tier-advanced', tickets: 2, totalPrice: 1998, status: 'CONFIRMED' } },
+      },
+    });
+    const { user } = renderDetail();
+
+    await user.click(await screen.findByRole('radio', { name: /Advanced/ }));
+    await user.click(screen.getByRole('button', { name: 'Add a ticket' }));
+
+    expect(screen.getByText('Total: ₹1,998.00')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Book tickets' }));
+    await screen.findByRole('status');
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ eventId: 'e-1', tierId: 'tier-advanced', tickets: 2 });
+  });
+
+  it("limits tickets to the picked tier's seats", async () => {
+    mockEvent(tieredEventFixture({ id: 'e-1' }));
+    const { user } = renderDetail();
+
+    const tickets = await screen.findByLabelText('Tickets');
+    await user.clear(tickets);
+    await user.type(tickets, '3');
+    await user.click(screen.getByRole('radio', { name: /VIP/ }));
+
+    // VIP has 2 seats: the count comes down to fit.
+    expect(tickets).toHaveValue(2);
+    expect(screen.getByRole('button', { name: 'Add a ticket' })).toBeDisabled();
+  });
+
+  it('cannot pick a sold-out tier', async () => {
+    const event = tieredEventFixture({ id: 'e-1' });
+    event.tiers[2] = { ...event.tiers[2], seatsAvailable: 0 };
+    mockEvent(event);
+
+    renderDetail();
+
+    const vip = await screen.findByRole('radio', { name: /VIP/ });
+    expect(vip).toBeDisabled();
+    expect(picker()).toHaveTextContent('Sold out');
   });
 });

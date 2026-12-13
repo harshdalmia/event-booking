@@ -31,6 +31,7 @@ export function bookingFixture(
     totalPrice: number;
     status: 'CONFIRMED' | 'CANCELLED';
     cancelledAt: string | null;
+    tier: { id: string; name: string };
   }> = {},
   event: Partial<{ id: string; name: string; venue: string; startsAt: string; eventCode: string }> = {},
 ) {
@@ -45,6 +46,8 @@ export function bookingFixture(
     status: 'CONFIRMED' as const,
     bookedAt: daysFromNow(-1),
     cancelledAt: null,
+    tierId: overrides.tier?.id ?? `tier-${bookingSeq}`,
+    tier: { id: `tier-${bookingSeq}`, name: 'General' },
     ...overrides,
     event: {
       id: event.id ?? `event-${bookingSeq}`,
@@ -71,10 +74,12 @@ export function eventFixture(
     ticketPrice: number;
     seatsAvailable: number;
     imageUrl: string | null;
+    description: string | null;
+    tiers: TierFixture[];
   }> = {},
 ) {
   eventSeq += 1;
-  return {
+  const base = {
     id: `event-${eventSeq}`,
     eventCode: `EVT-${eventSeq}`,
     name: 'Rock Night',
@@ -84,10 +89,34 @@ export function eventFixture(
     ticketPrice: 499,
     seatsAvailable: 40,
     imageUrl: null as string | null,
+    description: null as string | null,
     createdAt: daysFromNow(-30),
     updatedAt: daysFromNow(-30),
     ...overrides,
   };
+  // Like the API: one "General" tier holding the price and seats, unless tiers are given.
+  const tiers = overrides.tiers ?? [
+    { id: `tier-${eventSeq}`, name: 'General', price: base.ticketPrice, seatsAvailable: base.seatsAvailable, description: null },
+  ];
+  return { ...base, tiers };
+}
+
+export interface TierFixture {
+  id: string;
+  name: string;
+  price: number;
+  seatsAvailable: number;
+  description: string | null;
+}
+
+/** An event with Basic ₹499 × 100, Advanced ₹999 × 40 and VIP ₹2,499 × 2 (lowest price, total seats). */
+export function tieredEventFixture(overrides: Parameters<typeof eventFixture>[0] = {}) {
+  const tiers: TierFixture[] = [
+    { id: 'tier-basic', name: 'Basic', price: 499, seatsAvailable: 100, description: null },
+    { id: 'tier-advanced', name: 'Advanced', price: 999, seatsAvailable: 40, description: 'Closer to the stage' },
+    { id: 'tier-vip', name: 'VIP', price: 2499, seatsAvailable: 2, description: 'Front row and lounge access' },
+  ];
+  return eventFixture({ ticketPrice: 499, seatsAvailable: 142, tiers, ...overrides });
 }
 
 export function pageOf<T>(items: T[], page = 1, pageSize = 12, total = items.length) {

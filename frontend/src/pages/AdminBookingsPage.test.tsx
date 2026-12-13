@@ -83,3 +83,14 @@ describe('AdminBookingsPage', () => {
     expect(lastParams(calls).page).toBe('2');
   });
 });
+
+describe('AdminBookingsPage: tiers', () => {
+  it('shows which ticket type was booked', async () => {
+    const bookings = [adminBookingFixture({ tier: { id: 'tier-vip', name: 'VIP' } }, { name: 'Arena Show' })];
+    mockApi({ 'GET /api/bookings': { status: 200, body: { bookings, pagination: pageOf(bookings, 1, 20) } } });
+
+    renderWithProviders(<AdminBookingsPage />);
+
+    expect(await screen.findByRole('row', { name: /Arena Show/ })).toHaveTextContent('VIP');
+  });
+});

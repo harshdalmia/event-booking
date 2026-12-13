@@ -3,7 +3,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { EventCard } from './EventCard';
 import { mockApi } from '../test/mockApi';
 import { renderWithProviders } from '../test/utils';
-import { eventFixture } from '../test/fixtures';
+import { eventFixture, tieredEventFixture } from '../test/fixtures';
 
 function renderCard(overrides: Parameters<typeof eventFixture>[0] = {}) {
   mockApi({});
@@ -58,5 +58,25 @@ describe('EventCard', () => {
     renderCard({ seatsAvailable });
 
     expect(screen.queryByText('Selling fast') !== null).toBe(shown);
+  });
+});
+
+describe('EventCard: tiers', () => {
+  it('shows "From" the lowest price when there are several tiers', () => {
+    mockApi({});
+    renderWithProviders(
+      <ul>
+        <EventCard event={tieredEventFixture()} />
+      </ul>,
+    );
+
+    expect(screen.getByRole('listitem')).toHaveTextContent('From ₹499.00');
+  });
+
+  it('shows just the price for a single tier', () => {
+    const { card } = renderCard({ ticketPrice: 499 });
+
+    expect(card).toHaveTextContent('₹499.00');
+    expect(card).not.toHaveTextContent('From');
   });
 });
