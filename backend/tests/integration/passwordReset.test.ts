@@ -103,6 +103,38 @@ describe('POST /api/auth/forgot-password', () => {
     expect(res.status).toBe(429);
     expect(sendSpy).toHaveBeenCalledTimes(5);
   });
+
+  describe('when the email cannot be sent', () => {
+    let errorSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      sendSpy.mockRejectedValue(new Error('SMTP connection refused'));
+      errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      errorSpy.mockRestore();
+    });
+
+    it('still returns the generic 200, so the response does not reveal the account exists', async () => {
+      const user = await createUser();
+
+      const res = await forgot(user.email);
+
+      expect(res.status).toBe(200);
+      expect(res.body.message).toBe(GENERIC_MESSAGE);
+    });
+
+    it('logs the failure without the reset link', async () => {
+      const user = await createUser();
+
+      await forgot(user.email);
+
+      expect(errorSpy).toHaveBeenCalled();
+      const logged = errorSpy.mock.calls.flat().map(String).join('\n');
+      expect(logged).not.toContain(lastEmailedToken());
+    });
+  });
 });
 
 describe('POST /api/auth/reset-password', () => {
