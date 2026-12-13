@@ -17,7 +17,14 @@ export interface AppOptions {
 export function createApp(options: AppOptions = {}): Express {
   const app = express();
   app.set('trust proxy', env.TRUST_PROXY);
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        // Event images are hosted elsewhere (e.g. Unsplash), so allow images from any https host.
+        directives: { 'img-src': ["'self'", 'data:', 'https:'] },
+      },
+    }),
+  );
   app.use(cors({ origin: env.CORS_ORIGIN }));
   app.use(express.json());
 

@@ -44,6 +44,8 @@ model Event {
   /// Rupees with 2 decimal places. Never a float.
   ticketPrice    Decimal  @db.Decimal(10, 2)
   seatsAvailable Int
+  /// Optional poster or photo, an https URL. The frontend draws a fallback when it is missing.
+  imageUrl       String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

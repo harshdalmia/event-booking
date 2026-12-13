@@ -9,6 +9,9 @@ const isoDateOrDateTime = z.union([z.iso.datetime({ offset: true }), z.iso.date(
 
 const price = z.number().nonnegative().max(99_999_999.99);
 
+/** https only: an http image on an https page would be blocked as mixed content. null removes it. */
+const imageUrl = z.url({ protocol: /^https$/, error: 'Image URL must be an https:// link' }).max(2000).nullable();
+
 export const createEventSchema = z.object({
   eventCode: z.string().trim().min(1).max(50),
   name: z.string().trim().min(1).max(200),
@@ -17,6 +20,7 @@ export const createEventSchema = z.object({
   startsAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
   ticketPrice: price,
   seatsAvailable: z.number().int().nonnegative(),
+  imageUrl: imageUrl.optional(),
 });
 
 /**
