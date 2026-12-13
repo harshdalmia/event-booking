@@ -6,6 +6,7 @@ import { Pagination } from '../components/Pagination';
 import { useAddSeats, useCreateEvent, useDeleteEvent, useEvents, useUpdateEvent } from '../hooks/useEvents';
 import { errorMessage } from '../lib/errors';
 import { formatDateTime, formatPrice } from '../lib/format';
+import { button, pageShell, panel as panelClass, smallButton } from '../lib/ui';
 
 const PAGE_SIZE = 20;
 
@@ -60,34 +61,32 @@ export function AdminEventsPage() {
   const activeMutation = panel?.mode === 'edit' ? updateEvent : createEvent;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <h1 className="text-2xl font-semibold">Admin</h1>
+    <main className={`${pageShell} py-10 sm:py-14`}>
+      <p className="kicker text-signal">Back office</p>
+      <h1 className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">Admin</h1>
       <AdminNav />
 
-      <div className="mt-6 flex items-center justify-between">
-        <h2 className="text-xl font-semibold">Events</h2>
-        <button
-          onClick={() => openPanel({ mode: 'create' })}
-          className="rounded bg-indigo-600 px-4 py-2 font-medium text-white"
-        >
+      <div className="mt-10 flex flex-wrap items-center justify-between gap-4">
+        <h2 className="font-display text-2xl font-semibold">Events</h2>
+        <button onClick={() => openPanel({ mode: 'create' })} className={button.primary}>
           New event
         </button>
       </div>
 
       {notice && (
-        <p role="status" className="mt-4 rounded bg-green-50 p-3 text-sm text-green-800">
+        <p role="status" className="mt-4 rounded-md border-l-2 border-ok bg-ok/10 px-3 py-2.5 text-sm text-[#cdeccf]">
           {notice}
         </p>
       )}
       {deleteEvent.error && (
-        <p role="alert" className="mt-4 rounded bg-red-50 p-3 text-sm text-red-700">
+        <p role="alert" className="mt-4 rounded-md border-l-2 border-bad bg-bad/10 px-3 py-2.5 text-sm text-[#ffc2b8]">
           {messageOf(deleteEvent.error)}
         </p>
       )}
 
       {panel && (
-        <section aria-labelledby="event-form-heading" className="mt-4 rounded border bg-white p-4">
-          <h3 id="event-form-heading" className="mb-4 text-lg font-semibold">
+        <section aria-labelledby="event-form-heading" className={`${panelClass} mt-4 border-signal/40 p-5 sm:p-6`}>
+          <h3 id="event-form-heading" className="mb-5 font-display text-xl font-semibold">
             {panel.mode === 'edit' ? `Edit ${panel.event.name}` : 'New event'}
           </h3>
           <EventForm
@@ -102,13 +101,15 @@ export function AdminEventsPage() {
         </section>
       )}
 
-      <div role="group" aria-label="Show events" className="mt-6 inline-flex rounded border bg-white">
+      <div role="group" aria-label="Show events" className="mt-6 inline-flex gap-1 rounded-lg border border-line bg-coal p-1">
         {(['upcoming', 'past'] as const).map((value) => (
           <button
             key={value}
             onClick={() => showPeriod(value)}
             aria-pressed={period === value}
-            className={`px-4 py-1.5 text-sm ${period === value ? 'bg-indigo-600 text-white' : 'hover:bg-gray-50'}`}
+            className={`rounded-md px-4 py-1.5 text-sm font-medium transition ${
+              period === value ? 'bg-bone text-ink' : 'text-ash hover:bg-white/[0.05] hover:text-bone'
+            }`}
           >
             {value === 'upcoming' ? 'Upcoming' : 'Past'}
           </button>
@@ -117,30 +118,30 @@ export function AdminEventsPage() {
 
       <div className="mt-4">
         {isPending ? (
-          <p role="status" className="text-gray-500">
+          <p role="status" className="font-mono text-sm text-ash">
             Loading events…
           </p>
         ) : isError ? (
-          <p role="alert" className="rounded bg-red-50 p-3 text-red-700">
+          <p role="alert" className="rounded-md border-l-2 border-bad bg-bad/10 px-4 py-3 text-[#ffc2b8]">
             Could not load events. Please try again later.
           </p>
         ) : data.events.length === 0 ? (
-          <p className="rounded border bg-white p-6 text-center text-gray-600">
+          <p className={`${panelClass} border-dashed p-10 text-center text-ash`}>
             {period === 'past' ? 'No past events.' : 'No upcoming events. Create one to get started.'}
           </p>
         ) : (
           <>
-            <div className="overflow-x-auto rounded border bg-white">
+            <div className="overflow-x-auto rounded-lg border border-line bg-coal">
               <table className="w-full text-left text-sm">
-                <thead className="bg-gray-50 text-gray-600">
+                <thead className="border-b border-line bg-char font-mono text-[11px] tracking-[0.12em] text-ash uppercase">
                   <tr>
-                    <th className="px-3 py-2">Code</th>
-                    <th className="px-3 py-2">Name</th>
-                    <th className="px-3 py-2">Starts</th>
-                    <th className="px-3 py-2">Venue</th>
-                    <th className="px-3 py-2">Price</th>
-                    <th className="px-3 py-2">Seats</th>
-                    <th className="px-3 py-2">Actions</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Code</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Name</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Starts</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Venue</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Price</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Seats</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -186,19 +187,19 @@ function EventRow({
   const [addingSeats, setAddingSeats] = useState(false);
 
   return (
-    <tr className="border-t align-top">
-      <td className="px-3 py-2 font-mono text-xs">{event.eventCode}</td>
-      <td className="px-3 py-2 font-medium">{event.name}</td>
-      <td className="px-3 py-2">
+    <tr className="border-t border-line align-top transition hover:bg-white/[0.02]">
+      <td className="px-4 py-3 font-mono text-xs whitespace-nowrap text-ash">{event.eventCode}</td>
+      <td className="px-4 py-3 font-medium">{event.name}</td>
+      <td className="px-4 py-3 whitespace-nowrap">
         <time dateTime={event.startsAt}>{formatDateTime(event.startsAt)}</time>
       </td>
-      <td className="px-3 py-2">{event.venue}</td>
-      <td className="px-3 py-2">{formatPrice(event.ticketPrice)}</td>
-      <td className="px-3 py-2">{event.seatsAvailable}</td>
-      <td className="px-3 py-2">
+      <td className="px-4 py-3">{event.venue}</td>
+      <td className="px-4 py-3 font-mono whitespace-nowrap">{formatPrice(event.ticketPrice)}</td>
+      <td className="px-4 py-3 font-mono">{event.seatsAvailable}</td>
+      <td className="px-4 py-3">
         {confirmingDelete ? (
           <div className="space-y-2">
-            <p>Delete this event? This cannot be undone.</p>
+            <p className="text-bad">Delete this event? This cannot be undone.</p>
             <div className="flex gap-2">
               <button
                 onClick={() => {
@@ -206,11 +207,11 @@ function EventRow({
                   onDelete();
                 }}
                 disabled={isDeleting}
-                className="rounded bg-red-600 px-2 py-1 text-white"
+                className={smallButton.danger}
               >
                 Yes, delete
               </button>
-              <button onClick={() => setConfirmingDelete(false)} className="rounded border px-2 py-1">
+              <button onClick={() => setConfirmingDelete(false)} className={smallButton.ghost}>
                 Keep event
               </button>
             </div>
@@ -218,15 +219,15 @@ function EventRow({
         ) : addingSeats ? (
           <AddSeatsForm event={event} onDone={() => setAddingSeats(false)} />
         ) : (
-          <div className="flex flex-wrap gap-2">
-            <button onClick={onEdit} aria-label={`Edit ${event.name}`} className="rounded border px-2 py-1">
+          <div className="flex gap-2">
+            <button onClick={onEdit} aria-label={`Edit ${event.name}`} className={smallButton.ghost}>
               Edit
             </button>
             {canAddSeats && (
               <button
                 onClick={() => setAddingSeats(true)}
                 aria-label={`Add seats to ${event.name}`}
-                className="rounded border px-2 py-1"
+                className={smallButton.ghost}
               >
                 Add seats
               </button>
@@ -234,7 +235,7 @@ function EventRow({
             <button
               onClick={() => setConfirmingDelete(true)}
               aria-label={`Delete ${event.name}`}
-              className="rounded border border-red-300 px-2 py-1 text-red-700"
+              className={smallButton.dangerGhost}
             >
               Delete
             </button>
@@ -265,7 +266,7 @@ function AddSeatsForm({ event, onDone }: { event: Event; onDone: () => void }) {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-1">
-      <label htmlFor={inputId} className="block text-xs font-medium">
+      <label htmlFor={inputId} className="block text-xs font-medium text-ash">
         Seats to add
       </label>
       <div className="flex gap-2">
@@ -276,17 +277,17 @@ function AddSeatsForm({ event, onDone }: { event: Event; onDone: () => void }) {
           step={1}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className="w-20 rounded border px-2 py-1"
+          className="w-20 rounded-md border border-line bg-ink/60 px-2 py-1 font-mono text-sm focus:border-signal focus:outline-none"
         />
-        <button type="submit" disabled={addSeats.isPending} className="rounded bg-indigo-600 px-2 py-1 text-white">
+        <button type="submit" disabled={addSeats.isPending} className={smallButton.primary}>
           Add
         </button>
-        <button type="button" onClick={onDone} className="rounded border px-2 py-1">
+        <button type="button" onClick={onDone} className={smallButton.ghost}>
           Close
         </button>
       </div>
       {(error || addSeats.error) && (
-        <p className="text-xs text-red-600">{error ?? messageOf(addSeats.error)}</p>
+        <p className="text-xs text-bad">{error ?? messageOf(addSeats.error)}</p>
       )}
     </form>
   );

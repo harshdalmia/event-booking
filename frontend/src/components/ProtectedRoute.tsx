@@ -8,7 +8,7 @@ export function ProtectedRoute() {
 
   if (isLoading) {
     return (
-      <p role="status" className="p-8 text-center text-gray-500">
+      <p role="status" className="p-8 text-center font-mono text-sm text-ash">
         Loading…
       </p>
     );

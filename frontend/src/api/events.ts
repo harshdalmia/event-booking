@@ -12,6 +12,8 @@ export interface Event {
   startsAt: string;
   ticketPrice: number;
   seatsAvailable: number;
+  /** https link to a poster or photo; null when there is none. */
+  imageUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -68,6 +70,8 @@ export interface EventInput {
   startsAt: string;
   ticketPrice: number;
   seatsAvailable: number;
+  /** Left out when there is no image. On edit, null removes the image. */
+  imageUrl?: string | null;
 }
 
 export type EventUpdate = Partial<Omit<EventInput, 'seatsAvailable'>>;

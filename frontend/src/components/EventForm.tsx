@@ -1,9 +1,20 @@
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import type { Event, EventInput } from '../api/events';
 import { CATEGORIES, categoryLabel, type CategoryValue } from '../lib/format';
+import { button } from '../lib/ui';
 import { FormMessage, InputField, SelectField } from './FormField';
+
+/** Same rule as the backend: https only, or an http image would be blocked on the https site. */
+function isHttpsUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 // Inputs hold strings; they're converted to numbers and an ISO date on submit.
 const baseSchema = z.object({
@@ -16,6 +27,11 @@ const baseSchema = z.object({
     .string()
     .min(1, { error: 'Enter a price' })
     .refine((v) => Number(v) >= 0, { error: 'Price must be 0 or more' }),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(2000)
+    .refine((v) => v === '' || isHttpsUrl(v), { error: 'Image URL must be an https:// link' }),
 });
 
 const createSchema = baseSchema.extend({
@@ -51,6 +67,7 @@ export function EventForm({ event, onSubmit, onCancel, isSubmitting, serverError
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<FormValues>({
     // In edit mode the seats field doesn't exist, so it isn't validated.
@@ -63,9 +80,21 @@ export function EventForm({ event, onSubmit, onCancel, isSubmitting, serverError
           category: event.category,
           startsAt: toLocalInputValue(event.startsAt),
           ticketPrice: String(event.ticketPrice),
+          imageUrl: event.imageUrl ?? '',
         }
-      : { eventCode: '', name: '', venue: '', category: '', startsAt: '', ticketPrice: '', seatsAvailable: '' },
+      : {
+          eventCode: '',
+          name: '',
+          venue: '',
+          category: '',
+          startsAt: '',
+          ticketPrice: '',
+          seatsAvailable: '',
+          imageUrl: '',
+        },
   });
+
+  const imageUrl = watch('imageUrl')?.trim() ?? '';
 
   const submit = handleSubmit((values) => {
     const input = {
@@ -77,7 +106,14 @@ export function EventForm({ event, onSubmit, onCancel, isSubmitting, serverError
       startsAt: new Date(values.startsAt).toISOString(),
       ticketPrice: Number(values.ticketPrice),
     };
-    onSubmit(isEdit ? input : { ...input, seatsAvailable: Number(values.seatsAvailable) });
+    const image = values.imageUrl.trim();
+    if (isEdit) {
+      // An emptied field removes the image.
+      onSubmit({ ...input, imageUrl: image || null });
+    } else {
+      // No image: leave the field out altogether.
+      onSubmit({ ...input, seatsAvailable: Number(values.seatsAvailable), ...(image && { imageUrl: image }) });
+    }
   });
 
   const field = (name: keyof FormValues, label: string, input: React.ComponentProps<'input'> = {}) => (
@@ -107,18 +143,45 @@ export function EventForm({ event, onSubmit, onCancel, isSubmitting, serverError
         {!isEdit && field('seatsAvailable', 'Seats', { type: 'number', min: 0, step: 1 })}
       </div>
 
+      <div className="grid items-start gap-4 sm:grid-cols-[1fr_160px]">
+        <InputField
+          id="event-imageUrl"
+          label="Image URL (optional)"
+          type="url"
+          inputMode="url"
+          placeholder="https://images.unsplash.com/…"
+          error={errors.imageUrl?.message}
+          {...register('imageUrl')}
+        />
+        {isHttpsUrl(imageUrl) && <ImagePreview key={imageUrl} url={imageUrl} />}
+      </div>
+
       <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="rounded bg-indigo-600 px-4 py-2 font-medium text-white disabled:opacity-60"
-        >
+        <button type="submit" disabled={isSubmitting} className={button.primary}>
           {isSubmitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create event'}
         </button>
-        <button type="button" onClick={onCancel} className="rounded border px-4 py-2">
+        <button type="button" onClick={onCancel} className={button.ghost}>
           Cancel
         </button>
       </div>
     </form>
+  );
+}
+
+/** A small preview of the image link, so a wrong link is spotted before saving. */
+function ImagePreview({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+
+  return failed ? (
+    <p className="mt-6 rounded-md border border-dashed border-bad/50 p-3 text-xs text-bad">
+      This image could not be loaded. Check the link.
+    </p>
+  ) : (
+    <img
+      src={url}
+      alt="Image preview"
+      onError={() => setFailed(true)}
+      className="mt-6 aspect-[16/10] w-full rounded-md border border-line object-cover"
+    />
   );
 }

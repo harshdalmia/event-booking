@@ -4,6 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, Navigate } from 'react-router';
 import { FormMessage, InputField } from '../components/FormField';
+import { AuthLayout } from '../components/AuthLayout';
+import { button } from '../lib/ui';
 import { useAuth } from '../hooks/useAuth';
 import { errorMessage } from '../lib/errors';
 
@@ -42,8 +44,8 @@ export function RegisterPage() {
   });
 
   return (
-    <main className="mx-auto mt-16 max-w-sm px-4">
-      <h1 className="mb-6 text-2xl font-semibold">Create an account</h1>
+    <AuthLayout>
+      <h1 className="mb-8 font-display text-4xl font-bold tracking-tight">Create an account</h1>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {serverError && <FormMessage tone="error">{serverError}</FormMessage>}
@@ -62,18 +64,18 @@ export function RegisterPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full rounded bg-indigo-600 py-2 font-medium text-white disabled:opacity-60"
+          className={`${button.primary} w-full py-2.5`}
         >
           {isSubmitting ? 'Creating account…' : 'Create account'}
         </button>
       </form>
 
-      <p className="mt-4 text-sm">
+      <p className="mt-6 text-sm text-ash">
         Already have an account?{' '}
-        <Link to="/login" className="text-indigo-600 underline">
+        <Link to="/login" className="font-medium text-bone underline decoration-signal underline-offset-4 hover:text-signal-hi">
           Log in
         </Link>
       </p>
-    </main>
+    </AuthLayout>
   );
 }

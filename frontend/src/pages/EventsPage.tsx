@@ -9,6 +9,7 @@ import { InputField, SelectField } from '../components/FormField';
 import { Pagination } from '../components/Pagination';
 import { useEvents } from '../hooks/useEvents';
 import { CATEGORIES, categoryLabel } from '../lib/format';
+import { button, pageShell, panel } from '../lib/ui';
 
 const PAGE_SIZE = 12;
 
@@ -102,34 +103,84 @@ export function EventsPage() {
     setSearchParams(next);
   };
 
-  return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <h1 className="text-2xl font-semibold">Upcoming events</h1>
+  const activeCategory = searchParams.get('category') ?? '';
 
-      <form onSubmit={onSearch} noValidate className="mt-6 grid gap-4 rounded border bg-white p-4 md:grid-cols-6">
+  /** Chips filter at once: they keep the other filters but start again on page 1. */
+  const pickCategory = (category: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (category) next.set('category', category);
+    else next.delete('category');
+    next.delete('page');
+    setSearchParams(next);
+  };
+
+  return (
+    <main className={`${pageShell} py-10 sm:py-14`}>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="kicker text-signal">What&apos;s on</p>
+          <h1 className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-6xl">Upcoming events</h1>
+        </div>
+        {data && (
+          <p className="font-mono text-xs text-ash">
+            {data.pagination.total} {data.pagination.total === 1 ? 'event' : 'events'}
+          </p>
+        )}
+      </header>
+
+      <div
+        role="group"
+        aria-label="Browse by category"
+        className="-mx-4 mt-8 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
+      >
+        {(['', ...CATEGORIES] as const).map((category) => {
+          const pressed = activeCategory === category;
+          return (
+            <button
+              key={category || 'all'}
+              type="button"
+              aria-pressed={pressed}
+              onClick={() => pickCategory(category)}
+              className={`shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium transition ${
+                pressed
+                  ? 'border-bone bg-bone text-ink'
+                  : 'border-line text-ash hover:border-ash/60 hover:text-bone'
+              }`}
+            >
+              {category ? categoryLabel(category) : 'All'}
+            </button>
+          );
+        })}
+      </div>
+
+      <form
+        onSubmit={onSearch}
+        noValidate
+        className={`${panel} mt-4 grid grid-cols-2 gap-4 p-4 sm:p-5 md:grid-cols-6`}
+      >
         <InputField
           id="q"
           label="Search events"
           type="search"
           placeholder="Name, venue or code"
-          containerClassName="md:col-span-2"
+          containerClassName="col-span-2"
           {...register('q')}
         />
 
-        <SelectField id="category" label="Category" {...register('category')}>
-            <option value="">All categories</option>
-            {CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {categoryLabel(category)}
-              </option>
-            ))}
+        <SelectField id="category" label="Category" containerClassName="col-span-2 md:col-span-1" {...register('category')}>
+          <option value="">All categories</option>
+          {CATEGORIES.map((category) => (
+            <option key={category} value={category}>
+              {categoryLabel(category)}
+            </option>
+          ))}
         </SelectField>
 
         <InputField id="from" label="From" type="date" {...register('from')} />
 
         <InputField id="to" label="To" type="date" error={errors.to?.message} {...register('to')} />
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="col-span-2 grid grid-cols-2 gap-2 md:col-span-1">
           <InputField
             id="minPrice"
             label="Min price"
@@ -150,30 +201,45 @@ export function EventsPage() {
           />
         </div>
 
-        <div className="flex gap-2 md:col-span-6">
-          <button type="submit" className="rounded bg-indigo-600 px-4 py-2 font-medium text-white">
+        <div className="col-span-2 flex gap-2 md:col-span-6">
+          <button type="submit" className={button.primary}>
             Search
           </button>
-          <button type="button" onClick={() => setSearchParams({})} className="rounded border px-4 py-2">
+          <button type="button" onClick={() => setSearchParams({})} className={button.ghost}>
             Clear filters
           </button>
         </div>
       </form>
 
-      <section className="mt-8">
+      <section className="mt-10">
         {isPending ? (
-          <p role="status" className="text-gray-500">
-            Loading events…
-          </p>
+          <div role="status">
+            <span className="sr-only">Loading events…</span>
+            <ul aria-hidden="true" className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: 6 }, (_, i) => (
+                <li key={i} className="overflow-hidden rounded-lg border border-line bg-coal">
+                  <div className="aspect-[16/10] animate-pulse bg-char" />
+                  <div className="space-y-3 p-4">
+                    <div className="h-3 w-24 animate-pulse rounded bg-char" />
+                    <div className="h-5 w-3/4 animate-pulse rounded bg-char" />
+                    <div className="h-3 w-1/2 animate-pulse rounded bg-char" />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : isError ? (
-          <p role="alert" className="rounded bg-red-50 p-3 text-red-700">
+          <p role="alert" className="rounded-md border-l-2 border-bad bg-bad/10 px-4 py-3 text-[#ffc2b8]">
             Could not load events. Please try again later.
           </p>
         ) : data.events.length === 0 ? (
-          <p className="rounded border bg-white p-6 text-center text-gray-600">No events found.</p>
+          <div className={`${panel} border-dashed px-6 py-16 text-center`}>
+            <p className="font-display text-2xl font-semibold">No events found.</p>
+            <p className="mt-2 text-sm text-ash">Try another category or clear the filters.</p>
+          </div>
         ) : (
           <>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
               {data.events.map((event) => (
                 <EventCard key={event.id} event={event} />
               ))}
@@ -185,4 +251,3 @@ export function EventsPage() {
     </main>
   );
 }
-

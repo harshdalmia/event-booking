@@ -15,7 +15,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
 export function App() {
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
+    <div className="flex min-h-screen flex-col">
       <Navbar />
       <Routes>
         <Route path="/" element={<EventsPage />} />
@@ -33,6 +33,12 @@ export function App() {
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      <footer className="mt-auto border-t border-line">
+        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 px-4 py-6 font-mono text-[11px] tracking-wider text-dim uppercase sm:px-6">
+          <span>EventBooking</span>
+          <span>Prices in INR · Times in your time zone</span>
+        </div>
+      </footer>
     </div>
   );
 }

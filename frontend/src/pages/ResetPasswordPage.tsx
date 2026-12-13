@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { resetPasswordRequest } from '../api/auth';
 import { FormMessage, InputField } from '../components/FormField';
+import { AuthLayout } from '../components/AuthLayout';
+import { button } from '../lib/ui';
 import { errorMessage } from '../lib/errors';
 
 const INVALID_LINK = 'This reset link is invalid or has expired. Please request a new one.';
@@ -26,7 +28,7 @@ type ResetValues = z.infer<typeof resetSchema>;
 
 function RequestNewLink() {
   return (
-    <Link to="/forgot-password" className="text-indigo-600 underline">
+    <Link to="/forgot-password" className="font-medium text-bone underline decoration-signal underline-offset-4 hover:text-signal-hi">
       Request a new link
     </Link>
   );
@@ -46,11 +48,13 @@ export function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <main className="mx-auto mt-16 max-w-sm space-y-4 px-4">
-        <h1 className="text-2xl font-semibold">Reset your password</h1>
-        <FormMessage tone="error">{INVALID_LINK}</FormMessage>
-        <RequestNewLink />
-      </main>
+      <AuthLayout>
+        <div className="space-y-4">
+          <h1 className="font-display text-4xl font-bold tracking-tight">Reset your password</h1>
+          <FormMessage tone="error">{INVALID_LINK}</FormMessage>
+          <RequestNewLink />
+        </div>
+      </AuthLayout>
     );
   }
 
@@ -65,8 +69,8 @@ export function ResetPasswordPage() {
   });
 
   return (
-    <main className="mx-auto mt-16 max-w-sm px-4">
-      <h1 className="mb-6 text-2xl font-semibold">Reset your password</h1>
+    <AuthLayout>
+      <h1 className="mb-8 font-display text-4xl font-bold tracking-tight">Reset your password</h1>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {serverError && (
@@ -96,11 +100,11 @@ export function ResetPasswordPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full rounded bg-indigo-600 py-2 font-medium text-white disabled:opacity-60"
+          className={`${button.primary} w-full py-2.5`}
         >
           {isSubmitting ? 'Resetting…' : 'Reset password'}
         </button>
       </form>
-    </main>
+    </AuthLayout>
   );
 }

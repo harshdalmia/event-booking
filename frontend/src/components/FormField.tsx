@@ -1,6 +1,9 @@
 import type { ComponentProps, ReactNode } from 'react';
 
-const controlClass = 'mt-1 w-full rounded border px-3 py-2';
+export const controlClass =
+  'mt-1.5 w-full rounded-md border border-line bg-ink/60 px-3 py-2 text-bone placeholder:text-dim transition ' +
+  'hover:border-ash/40 focus:border-signal focus:outline-none focus:ring-2 focus:ring-signal/25 ' +
+  'aria-[invalid=true]:border-bad';
 
 interface FieldShellProps {
   id: string;
@@ -18,14 +21,14 @@ function FieldShell({ id, label, error, labelAside, containerClassName, children
   return (
     <div className={containerClassName}>
       <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={id} className="block text-sm font-medium">
+        <label htmlFor={id} className="block text-[13px] font-medium text-ash">
           {label}
         </label>
         {labelAside}
       </div>
       {children}
       {error && (
-        <p id={`${id}-error`} className="mt-1 text-sm text-red-600">
+        <p id={`${id}-error`} className="mt-1.5 text-[13px] text-bad">
           {error}
         </p>
       )}
@@ -64,11 +67,11 @@ export function SelectField({ id, label, error, containerClassName, className, c
 /** An error (announced immediately, role="alert") or a success notice (role="status"). */
 export function FormMessage({ tone, children }: { tone: 'error' | 'success'; children: ReactNode }) {
   return tone === 'error' ? (
-    <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
+    <p role="alert" className="rounded-md border-l-2 border-bad bg-bad/10 px-3 py-2.5 text-sm text-[#ffc2b8]">
       {children}
     </p>
   ) : (
-    <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">
+    <p role="status" className="rounded-md border-l-2 border-ok bg-ok/10 px-3 py-2.5 text-sm text-[#cdeccf]">
       {children}
     </p>
   );

@@ -4,6 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, Navigate, useLocation } from 'react-router';
 import { FormMessage, InputField } from '../components/FormField';
+import { AuthLayout } from '../components/AuthLayout';
+import { button } from '../lib/ui';
 import { useAuth } from '../hooks/useAuth';
 import { errorMessage } from '../lib/errors';
 
@@ -45,8 +47,8 @@ export function LoginPage() {
   });
 
   return (
-    <main className="mx-auto mt-16 max-w-sm px-4">
-      <h1 className="mb-6 text-2xl font-semibold">Log in</h1>
+    <AuthLayout>
+      <h1 className="mb-8 font-display text-4xl font-bold tracking-tight">Log in</h1>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {notice && !serverError && <FormMessage tone="success">{notice}</FormMessage>}
@@ -60,7 +62,7 @@ export function LoginPage() {
           autoComplete="current-password"
           error={errors.password?.message}
           labelAside={
-            <Link to="/forgot-password" className="text-sm text-indigo-600 underline">
+            <Link to="/forgot-password" className="text-[13px] text-ash underline underline-offset-4 hover:text-bone">
               Forgot password?
             </Link>
           }
@@ -70,18 +72,18 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full rounded bg-indigo-600 py-2 font-medium text-white disabled:opacity-60"
+          className={`${button.primary} w-full py-2.5`}
         >
           {isSubmitting ? 'Logging in…' : 'Log in'}
         </button>
       </form>
 
-      <p className="mt-4 text-sm">
+      <p className="mt-6 text-sm text-ash">
         No account yet?{' '}
-        <Link to="/register" className="text-indigo-600 underline">
+        <Link to="/register" className="font-medium text-bone underline decoration-signal underline-offset-4 hover:text-signal-hi">
           Sign up
         </Link>
       </p>
-    </main>
+    </AuthLayout>
   );
 }
