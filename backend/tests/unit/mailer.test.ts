@@ -203,6 +203,7 @@ describe('sendBookingConfirmation', () => {
     // 8:00 pm in India, 2:30 pm UTC
     startsAt: new Date('2027-01-15T14:30:00Z'),
     tickets: 3,
+    tierName: 'VIP',
     totalPrice: 1500,
     manageUrl: 'http://localhost:5173/bookings',
   };
@@ -231,6 +232,7 @@ describe('sendBookingConfirmation', () => {
       expect(body).toContain('Blue Room');
       expect(body).toContain('Friday, 15 January 2027 at 8:00 pm');
       expect(body).toContain('3 tickets');
+      expect(body).toContain('VIP');
       expect(body).toContain('₹1,500.00');
       expect(body).toContain(BOOKING.bookingId);
     }

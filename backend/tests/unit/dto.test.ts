@@ -39,6 +39,7 @@ describe('toEventDto', () => {
       ticketPrice: new Prisma.Decimal('49.99'),
       seatsAvailable: 10,
       imageUrl: null,
+      description: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -53,6 +54,7 @@ describe('toBookingDto', () => {
       id: 'b1',
       userId: 'u1',
       eventId: 'e1',
+      tierId: 't1',
       tickets: 3,
       totalPrice: new Prisma.Decimal('49.99').mul(3),
       status: 'CONFIRMED',

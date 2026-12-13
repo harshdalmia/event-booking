@@ -12,20 +12,57 @@ function daysFromNow(days: number): Date {
   return new Date(Date.now() + days * DAY_MS);
 }
 
-/** Insert an event directly so bookings tests don't depend on the events API. */
+/**
+ * Insert an event directly so bookings tests don't depend on the events API.
+ * Like the API, it gets one "General" tier holding its price and seats.
+ */
 function createEventRecord(overrides: Partial<Prisma.EventCreateInput> = {}): Promise<Event> {
+  const data = {
+    eventCode: `EVT-${randomUUID().slice(0, 8)}`,
+    name: 'Rock Night',
+    venue: 'Arena Hall',
+    category: 'CONCERT' as const,
+    startsAt: daysFromNow(10),
+    ticketPrice: 49.99,
+    seatsAvailable: 10,
+    ...overrides,
+  };
   return prisma.event.create({
     data: {
+      ...data,
+      tiers: { create: [{ name: 'General', price: data.ticketPrice, seatsAvailable: data.seatsAvailable }] },
+    },
+  });
+}
+
+/** An event with three tiers: Basic ₹499 × 100, Advanced ₹999 × 40, VIP ₹2,499 × 2. */
+async function createTieredEvent(overrides: Partial<Prisma.EventCreateInput> = {}) {
+  const event = await prisma.event.create({
+    data: {
       eventCode: `EVT-${randomUUID().slice(0, 8)}`,
-      name: 'Rock Night',
+      name: 'Arena Show',
       venue: 'Arena Hall',
       category: 'CONCERT',
       startsAt: daysFromNow(10),
-      ticketPrice: 49.99,
-      seatsAvailable: 10,
+      ticketPrice: 499,
+      seatsAvailable: 142,
       ...overrides,
+      tiers: {
+        create: [
+          { name: 'Basic', price: 499, seatsAvailable: 100, sortOrder: 0 },
+          { name: 'Advanced', price: 999, seatsAvailable: 40, sortOrder: 1 },
+          { name: 'VIP', price: 2499, seatsAvailable: 2, sortOrder: 2 },
+        ],
+      },
     },
+    include: { tiers: { orderBy: { sortOrder: 'asc' } } },
   });
+  const [basic, advanced, vip] = event.tiers;
+  return { event, basic, advanced, vip };
+}
+
+async function tierSeatsLeft(tierId: string): Promise<number> {
+  return (await prisma.ticketTier.findUniqueOrThrow({ where: { id: tierId } })).seatsAvailable;
 }
 
 async function seatsLeft(eventId: string): Promise<number> {
@@ -186,6 +223,7 @@ describe('POST /api/bookings: confirmation email', () => {
       venue: 'Blue Room',
       startsAt: event.startsAt,
       tickets: 3,
+      tierName: 'General',
       totalPrice: 149.97,
       manageUrl: 'http://localhost:5173/bookings',
     });
@@ -450,5 +488,123 @@ describe('GET /api/bookings (admin: all bookings)', () => {
     const res = await listAll(adminToken, query);
 
     expect(res.status).toBe(400);
+  });
+});
+
+describe('ticket tiers', () => {
+  it('books a tier: charges its price and takes seats from it and from the event total', async () => {
+    const { event, advanced } = await createTieredEvent();
+
+    const res = await book(userToken, { eventId: event.id, tierId: advanced.id, tickets: 2 });
+
+    expect(res.status).toBe(201);
+    expect(res.body.booking).toMatchObject({ tierId: advanced.id, tickets: 2, totalPrice: 1998 });
+    expect(await tierSeatsLeft(advanced.id)).toBe(38);
+    expect(await seatsLeft(event.id)).toBe(140);
+  });
+
+  it('requires a tier when the event has more than one (400)', async () => {
+    const { event } = await createTieredEvent();
+
+    const res = await book(userToken, { eventId: event.id, tickets: 1 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Choose a ticket tier');
+    expect(await prisma.booking.count()).toBe(0);
+  });
+
+  it('uses the only tier when there is just one', async () => {
+    const event = await createEventRecord({ ticketPrice: 300, seatsAvailable: 10 });
+
+    const res = await book(userToken, { eventId: event.id, tickets: 2 });
+
+    expect(res.status).toBe(201);
+    expect(res.body.booking.totalPrice).toBe(600);
+    const tier = await prisma.ticketTier.findFirstOrThrow({ where: { eventId: event.id } });
+    expect(res.body.booking.tierId).toBe(tier.id);
+    expect(tier.seatsAvailable).toBe(8);
+  });
+
+  it("rejects a tier that belongs to another event (400)", async () => {
+    const { event } = await createTieredEvent();
+    const other = await createTieredEvent();
+
+    const res = await book(userToken, { eventId: event.id, tierId: other.basic.id, tickets: 1 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Ticket tier not found for this event');
+  });
+
+  it('refuses more tickets than the tier has left, even when other tiers have seats', async () => {
+    const { event, vip } = await createTieredEvent();
+
+    const res = await book(userToken, { eventId: event.id, tierId: vip.id, tickets: 3 });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Not enough seats available');
+    expect(await tierSeatsLeft(vip.id)).toBe(2);
+    expect(await seatsLeft(event.id)).toBe(142);
+  });
+
+  it('never oversells a tier under concurrent bookings', async () => {
+    const { event, vip } = await createTieredEvent();
+    const users = await Promise.all(Array.from({ length: 5 }, () => loginAs('USER')));
+
+    const results = await Promise.all(
+      users.map(({ token }) => book(token, { eventId: event.id, tierId: vip.id, tickets: 1 })),
+    );
+
+    expect(results.filter((r) => r.status === 201)).toHaveLength(2);
+    expect(await tierSeatsLeft(vip.id)).toBe(0);
+    expect(await seatsLeft(event.id)).toBe(140);
+  });
+
+  it('cancelling returns the seats to the tier and to the event total', async () => {
+    const { event, advanced } = await createTieredEvent();
+    const booked = await book(userToken, { eventId: event.id, tierId: advanced.id, tickets: 4 });
+
+    const res = await cancel(userToken, booked.body.booking.id);
+
+    expect(res.status).toBe(200);
+    expect(await tierSeatsLeft(advanced.id)).toBe(40);
+    expect(await seatsLeft(event.id)).toBe(142);
+  });
+
+  it("shows the tier's name in my bookings and in the admin list", async () => {
+    const { event, vip } = await createTieredEvent();
+    await book(userToken, { eventId: event.id, tierId: vip.id, tickets: 1 });
+    const { token: adminToken } = await loginAs('ADMIN');
+
+    const mine = await myBookings(userToken);
+    const all = await request(app).get('/api/bookings').set('Authorization', `Bearer ${adminToken}`);
+
+    expect(mine.body.bookings[0].tier).toEqual({ id: vip.id, name: 'VIP' });
+    expect(all.body.bookings[0].tier).toEqual({ id: vip.id, name: 'VIP' });
+  });
+
+  it('adds seats to one tier (tierId required when there are several)', async () => {
+    const { token: adminToken } = await loginAs('ADMIN');
+    const { event, vip } = await createTieredEvent();
+
+    const withoutTier = await addSeats(adminToken, event.id, { seats: 5 });
+    expect(withoutTier.status).toBe(400);
+    expect(withoutTier.body.message).toBe('Choose a ticket tier');
+
+    const res = await addSeats(adminToken, event.id, { seats: 5, tierId: vip.id });
+
+    expect(res.status).toBe(200);
+    expect(res.body.event.seatsAvailable).toBe(147);
+    expect(res.body.event.tiers.find((t: { id: string }) => t.id === vip.id).seatsAvailable).toBe(7);
+  });
+
+  it("rejects adding seats to another event's tier (400)", async () => {
+    const { token: adminToken } = await loginAs('ADMIN');
+    const { event } = await createTieredEvent();
+    const other = await createTieredEvent();
+
+    const res = await addSeats(adminToken, event.id, { seats: 5, tierId: other.vip.id });
+
+    expect(res.status).toBe(400);
+    expect(await tierSeatsLeft(other.vip.id)).toBe(2);
   });
 });

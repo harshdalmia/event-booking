@@ -241,7 +241,7 @@ describe('DELETE /api/events/:id', () => {
     const created = await createEvent();
     const user = await createUser('USER');
     await prisma.booking.create({
-      data: { userId: user.id, eventId: created.body.event.id, tickets: 2, totalPrice: 99.98, status: 'CONFIRMED' },
+      data: { userId: user.id, eventId: created.body.event.id, tierId: created.body.event.tiers[0].id, tickets: 2, totalPrice: 99.98, status: 'CONFIRMED' },
     });
 
     const res = await deleteEvent(created.body.event.id);
@@ -254,7 +254,7 @@ describe('DELETE /api/events/:id', () => {
     const created = await createEvent();
     const user = await createUser('USER');
     await prisma.booking.create({
-      data: { userId: user.id, eventId: created.body.event.id, tickets: 2, totalPrice: 99.98, status: 'CANCELLED', cancelledAt: new Date() },
+      data: { userId: user.id, eventId: created.body.event.id, tierId: created.body.event.tiers[0].id, tickets: 2, totalPrice: 99.98, status: 'CANCELLED', cancelledAt: new Date() },
     });
 
     const res = await deleteEvent(created.body.event.id);
@@ -522,5 +522,188 @@ describe('event images (imageUrl)', () => {
     const cleared = await updateEvent(body.event.id, { imageUrl: null });
     expect(cleared.status).toBe(200);
     expect(cleared.body.event.imageUrl).toBeNull();
+  });
+});
+
+describe('event descriptions', () => {
+  it('stores and returns a description; it is optional (null)', async () => {
+    const withText = await createEvent(eventPayload({ eventCode: 'D-1', description: 'An evening of live jazz.' }));
+    const without = await createEvent(eventPayload({ eventCode: 'D-2' }));
+
+    expect(withText.body.event.description).toBe('An evening of live jazz.');
+    expect(without.body.event.description).toBeNull();
+    const detail = await request(app).get(`/api/events/${withText.body.event.id}`);
+    expect(detail.body.event.description).toBe('An evening of live jazz.');
+  });
+
+  it('can be changed and removed on update', async () => {
+    const { body } = await createEvent(eventPayload({ description: 'Old text' }));
+
+    const changed = await updateEvent(body.event.id, { description: 'New text' });
+    expect(changed.body.event.description).toBe('New text');
+
+    const cleared = await updateEvent(body.event.id, { description: null });
+    expect(cleared.body.event.description).toBeNull();
+  });
+
+  it('rejects a description over 2000 characters', async () => {
+    const res = await createEvent(eventPayload({ description: 'a'.repeat(2001) }));
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('ticket tiers', () => {
+  function tieredPayload(overrides: Record<string, unknown> = {}) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { ticketPrice, seatsAvailable, ...rest } = eventPayload();
+    return {
+      ...rest,
+      tiers: [
+        { name: 'Basic', price: 499, seatsAvailable: 100 },
+        { name: 'Advanced', price: 999, seatsAvailable: 40, description: 'Closer to the stage' },
+        { name: 'VIP', price: 2499, seatsAvailable: 10, description: 'Front row and lounge access' },
+      ],
+      ...overrides,
+    };
+  }
+
+  type TierDto = { id: string; name: string; price: number; seatsAvailable: number; description: string | null };
+
+  it('creates the tiers in order; the event shows the lowest price and the total seats', async () => {
+    const res = await createEvent(tieredPayload());
+
+    expect(res.status).toBe(201);
+    expect(res.body.event.ticketPrice).toBe(499);
+    expect(res.body.event.seatsAvailable).toBe(150);
+    expect(res.body.event.tiers).toEqual([
+      { id: expect.any(String), name: 'Basic', price: 499, seatsAvailable: 100, description: null },
+      { id: expect.any(String), name: 'Advanced', price: 999, seatsAvailable: 40, description: 'Closer to the stage' },
+      { id: expect.any(String), name: 'VIP', price: 2499, seatsAvailable: 10, description: 'Front row and lounge access' },
+    ]);
+  });
+
+  it('turns a plain ticketPrice + seatsAvailable into one "General" tier', async () => {
+    const res = await createEvent(eventPayload({ ticketPrice: 49.99, seatsAvailable: 100 }));
+
+    expect(res.body.event.tiers).toEqual([
+      { id: expect.any(String), name: 'General', price: 49.99, seatsAvailable: 100, description: null },
+    ]);
+  });
+
+  it('includes the tiers in the list and the detail', async () => {
+    const { body } = await createEvent(tieredPayload());
+
+    const detail = await request(app).get(`/api/events/${body.event.id}`);
+    const list = await listEvents();
+
+    expect(detail.body.event.tiers.map((t: TierDto) => t.name)).toEqual(['Basic', 'Advanced', 'VIP']);
+    expect(list.body.events[0].tiers).toHaveLength(3);
+  });
+
+  it.each([
+    ['no tiers', { tiers: [] }],
+    ['more than 5 tiers', { tiers: Array.from({ length: 6 }, (_, i) => ({ name: `T${i}`, price: 1, seatsAvailable: 1 })) }],
+    ['two tiers with the same name', { tiers: [{ name: 'VIP', price: 1, seatsAvailable: 1 }, { name: 'vip', price: 2, seatsAvailable: 1 }] }],
+    ['a negative tier price', { tiers: [{ name: 'Basic', price: -1, seatsAvailable: 1 }] }],
+    ['a tier name over 50 characters', { tiers: [{ name: 'x'.repeat(51), price: 1, seatsAvailable: 1 }] }],
+    ['tiers and a ticketPrice together', { ticketPrice: 10, seatsAvailable: 5 }],
+  ])('returns 400 for %s', async (_label, overrides) => {
+    const res = await createEvent(tieredPayload(overrides));
+
+    expect(res.status).toBe(400);
+    expect(await prisma.event.count()).toBe(0);
+  });
+
+  it('returns 400 with neither tiers nor ticketPrice', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { ticketPrice, seatsAvailable, ...rest } = eventPayload();
+
+    const res = await createEvent(rest);
+
+    expect(res.status).toBe(400);
+  });
+
+  describe('editing tiers (PATCH tiers)', () => {
+    async function created() {
+      const { body } = await createEvent(tieredPayload());
+      const [basic, advanced, vip] = body.event.tiers as TierDto[];
+      return { id: body.event.id as string, basic, advanced, vip };
+    }
+
+    it('renames and reprices an existing tier; the lowest price follows', async () => {
+      const { id, basic } = await created();
+
+      const res = await updateEvent(id, { tiers: [{ id: basic.id, name: 'Standard', price: 599 }] });
+
+      expect(res.status).toBe(200);
+      expect(res.body.event.tiers[0]).toMatchObject({ id: basic.id, name: 'Standard', price: 599, seatsAvailable: 100 });
+      expect(res.body.event.ticketPrice).toBe(599);
+      expect(res.body.event.tiers).toHaveLength(3);
+    });
+
+    it('adds a new tier with its seats; the total follows', async () => {
+      const { id } = await created();
+
+      const res = await updateEvent(id, { tiers: [{ name: 'Student', price: 299, seatsAvailable: 20 }] });
+
+      expect(res.status).toBe(200);
+      expect(res.body.event.tiers.map((t: TierDto) => t.name)).toEqual(['Basic', 'Advanced', 'VIP', 'Student']);
+      expect(res.body.event.seatsAvailable).toBe(170);
+      expect(res.body.event.ticketPrice).toBe(299);
+    });
+
+    it('returns 400 for a new tier without seats', async () => {
+      const { id } = await created();
+
+      const res = await updateEvent(id, { tiers: [{ name: 'Student', price: 299 }] });
+
+      expect(res.status).toBe(400);
+    });
+
+    it("returns 400 when changing an existing tier's seats (use add seats)", async () => {
+      const { id, vip } = await created();
+
+      const res = await updateEvent(id, { tiers: [{ id: vip.id, seatsAvailable: 500 }] });
+
+      expect(res.status).toBe(400);
+      expect((await prisma.ticketTier.findUniqueOrThrow({ where: { id: vip.id } })).seatsAvailable).toBe(10);
+    });
+
+    it("returns 400 for a tier that isn't this event's", async () => {
+      const { id } = await created();
+      const other = await createEvent(tieredPayload({ eventCode: 'OTHER-1' }));
+
+      const res = await updateEvent(id, { tiers: [{ id: other.body.event.tiers[0].id, name: 'Hijack' }] });
+
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('Ticket tier not found for this event');
+    });
+
+    it('returns 409 when a tier would take a name another tier has', async () => {
+      const { id, basic } = await created();
+
+      const res = await updateEvent(id, { tiers: [{ id: basic.id, name: 'VIP' }] });
+
+      expect(res.status).toBe(409);
+    });
+
+    it('a plain ticketPrice change updates the only tier', async () => {
+      const { body } = await createEvent(eventPayload({ ticketPrice: 50, seatsAvailable: 10 }));
+
+      const res = await updateEvent(body.event.id, { ticketPrice: 75 });
+
+      expect(res.status).toBe(200);
+      expect(res.body.event.ticketPrice).toBe(75);
+      expect(res.body.event.tiers[0].price).toBe(75);
+    });
+
+    it('rejects a plain ticketPrice change when there are several tiers (400)', async () => {
+      const { id } = await created();
+
+      const res = await updateEvent(id, { ticketPrice: 75 });
+
+      expect(res.status).toBe(400);
+    });
   });
 });

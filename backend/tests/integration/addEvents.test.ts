@@ -106,6 +106,75 @@ describe('addEvents', () => {
   });
 });
 
+describe('addEvents with tiers and details', () => {
+  it('creates events with tiers, a description and an image', async () => {
+    const tiered = {
+      eventCode: 'TIERED-1',
+      name: 'Arena Show',
+      venue: 'Arena Hall',
+      category: 'CONCERT' as const,
+      startsAt: daysFromNow(30),
+      description: 'Two hours of live music.',
+      imageUrl: 'https://images.example.com/show.jpg',
+      tiers: [
+        { name: 'Basic', price: 499, seatsAvailable: 100 },
+        { name: 'VIP', price: 1999, seatsAvailable: 10, description: 'Front rows' },
+      ],
+    };
+
+    const results = await addEvents({ apiUrl, ...admin, events: parseEventsFile(JSON.stringify([tiered])) });
+
+    expect(results).toEqual([{ eventCode: 'TIERED-1', status: 'created' }]);
+    const saved = await prisma.event.findUniqueOrThrow({
+      where: { eventCode: 'TIERED-1' },
+      include: { tiers: { orderBy: { sortOrder: 'asc' } } },
+    });
+    expect(saved.description).toBe('Two hours of live music.');
+    expect(saved.tiers.map((t) => t.name)).toEqual(['Basic', 'VIP']);
+  });
+});
+
+describe('addEvents with updateExisting', () => {
+  it("updates an existing event's image and description instead of skipping it", async () => {
+    await addEvents({ apiUrl, ...admin, events: [event('JAZZ-1')] });
+
+    const results = await addEvents({
+      apiUrl,
+      ...admin,
+      updateExisting: true,
+      events: [
+        event('JAZZ-1', { imageUrl: 'https://images.example.com/jazz.jpg', description: 'Live jazz.' }),
+        event('ROCK-1'),
+      ],
+    });
+
+    expect(results).toEqual([
+      { eventCode: 'JAZZ-1', status: 'updated' },
+      { eventCode: 'ROCK-1', status: 'created' },
+    ]);
+    const saved = await prisma.event.findUniqueOrThrow({ where: { eventCode: 'JAZZ-1' } });
+    expect(saved).toMatchObject({ imageUrl: 'https://images.example.com/jazz.jpg', description: 'Live jazz.' });
+    expect(await prisma.event.count()).toBe(2);
+  });
+
+  it('leaves prices, seats and tiers of an existing event alone', async () => {
+    await addEvents({ apiUrl, ...admin, events: [event('JAZZ-1', { ticketPrice: 499, seatsAvailable: 100 })] });
+
+    await addEvents({
+      apiUrl,
+      ...admin,
+      updateExisting: true,
+      events: [event('JAZZ-1', { ticketPrice: 999, seatsAvailable: 5, description: 'Now with text.' })],
+    });
+
+    const saved = await prisma.event.findUniqueOrThrow({ where: { eventCode: 'JAZZ-1' }, include: { tiers: true } });
+    expect(saved.ticketPrice.toNumber()).toBe(499);
+    expect(saved.seatsAvailable).toBe(100);
+    expect(saved.tiers).toHaveLength(1);
+    expect(saved.description).toBe('Now with text.');
+  });
+});
+
 describe('parseEventsFile', () => {
   it('reads a JSON array of events', () => {
     const events = [event('JAZZ-1'), event('ROCK-1')];
