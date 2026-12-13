@@ -28,6 +28,16 @@ describe('security headers', () => {
     expect(res.headers['strict-transport-security']).toBeDefined();
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
+
+  it('lets pages load event images from any https host, but nothing insecure', async () => {
+    const res = await request(app).get('/api/health');
+
+    const imgSrc = res.headers['content-security-policy']
+      .split(';')
+      .map((d: string) => d.trim())
+      .find((d: string) => d.startsWith('img-src'));
+    expect(imgSrc?.split(/\s+/).sort()).toEqual(['https:', 'data:', "'self'", 'img-src'].sort());
+  });
 });
 
 describe('login rate limiting', () => {

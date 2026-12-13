@@ -38,6 +38,7 @@ describe('toEventDto', () => {
       startsAt: now,
       ticketPrice: new Prisma.Decimal('49.99'),
       seatsAvailable: 10,
+      imageUrl: null,
       createdAt: now,
       updatedAt: now,
     };

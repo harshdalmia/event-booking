@@ -479,3 +479,48 @@ describe('GET /api/events?period=past (admin only)', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('event images (imageUrl)', () => {
+  const IMAGE = 'https://images.example.com/rock-night.jpg';
+
+  it('stores an https image URL and returns it', async () => {
+    const res = await createEvent(eventPayload({ imageUrl: IMAGE }));
+
+    expect(res.status).toBe(201);
+    expect(res.body.event.imageUrl).toBe(IMAGE);
+    const detail = await request(app).get(`/api/events/${res.body.event.id}`);
+    expect(detail.body.event.imageUrl).toBe(IMAGE);
+    expect((await listEvents()).body.events[0].imageUrl).toBe(IMAGE);
+  });
+
+  it('is optional: an event without one has imageUrl null', async () => {
+    const res = await createEvent(eventPayload());
+
+    expect(res.status).toBe(201);
+    expect(res.body.event.imageUrl).toBeNull();
+  });
+
+  it.each([
+    ['an http:// URL (would be blocked as mixed content)', 'http://images.example.com/a.jpg'],
+    ['a javascript: URL', 'javascript:alert(1)'],
+    ['text that is not a URL', 'not a url'],
+    ['a URL over 2000 characters', `https://images.example.com/${'a'.repeat(2000)}.jpg`],
+  ])('rejects %s', async (_label, imageUrl) => {
+    const res = await createEvent(eventPayload({ imageUrl }));
+
+    expect(res.status).toBe(400);
+    expect(await prisma.event.count()).toBe(0);
+  });
+
+  it('can be set, changed and removed (null) on update', async () => {
+    const { body } = await createEvent(eventPayload());
+
+    const set = await updateEvent(body.event.id, { imageUrl: IMAGE });
+    expect(set.status).toBe(200);
+    expect(set.body.event.imageUrl).toBe(IMAGE);
+
+    const cleared = await updateEvent(body.event.id, { imageUrl: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.event.imageUrl).toBeNull();
+  });
+});
