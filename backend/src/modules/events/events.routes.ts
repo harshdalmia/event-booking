@@ -10,7 +10,8 @@ export const eventsRouter = Router();
 /** Lists are public, but past events (?period=past) are for admins only. */
 const adminOnlyForPastEvents: RequestHandler = (req, res, next) => {
   if (req.query.period !== 'past') return next();
-  authenticate(req, res, () => requireAdmin(req, res, next));
+  // Returned so Express 5 sees authenticate's rejections (e.g. an invalid token).
+  return authenticate(req, res, () => requireAdmin(req, res, next));
 };
 
 eventsRouter.get('/', adminOnlyForPastEvents, eventsController.list);

@@ -18,6 +18,8 @@ model User {
   email        String   @unique
   passwordHash String
   role         Role     @default(USER)
+  /// Part of every login token. Bumping it logs out all existing sessions.
+  tokenVersion Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

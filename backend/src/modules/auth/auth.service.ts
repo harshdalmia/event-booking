@@ -14,16 +14,18 @@ const INVALID_CREDENTIALS = 'Invalid email or password';
 // Compared against when the email is unknown, so both failure paths take similar time.
 const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', SALT_ROUNDS);
 
-export type PublicUser = Omit<User, 'passwordHash'>;
+export type PublicUser = Omit<User, 'passwordHash' | 'tokenVersion'>;
 
 export function toPublicUser(user: User): PublicUser {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { passwordHash, ...rest } = user;
+  const { passwordHash, tokenVersion, ...rest } = user;
   return rest;
 }
 
 function signToken(user: User): string {
-  return jwt.sign({ role: user.role }, env.JWT_SECRET, {
+  // role is informational only: authenticate reads the current role from the database.
+  // ver must match the user's tokenVersion, or the token is rejected.
+  return jwt.sign({ role: user.role, ver: user.tokenVersion }, env.JWT_SECRET, {
     subject: user.id,
     expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   });
@@ -118,6 +120,10 @@ export async function resetPassword(input: ResetPasswordInput): Promise<void> {
     if (count === 0) throw new ValidationError(INVALID_RESET_LINK);
 
     const record = await tx.passwordResetToken.findUniqueOrThrow({ where: { tokenHash } });
-    await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
+    // A new version logs out every existing session, including one an attacker may hold.
+    await tx.user.update({
+      where: { id: record.userId },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+    });
   });
 }
