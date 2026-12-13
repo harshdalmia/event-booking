@@ -13,7 +13,9 @@ export interface SmtpConfig {
 export interface MailConfig {
   nodeEnv: Env['NODE_ENV'];
   resetTtlMinutes: number;
-  /** Not set: no email is sent (development prints the link instead). */
+  /** IANA time zone for dates in emails, e.g. Asia/Kolkata. */
+  timeZone: string;
+  /** Not set: no email is sent (development prints a summary instead). */
   smtp?: SmtpConfig;
 }
 
@@ -39,12 +41,27 @@ export interface Transport {
 
 export type CreateTransport = (options: SmtpOptions) => Transport;
 
+export interface BookingConfirmation {
+  /** The user's name, for the greeting. */
+  name: string;
+  bookingId: string;
+  eventName: string;
+  venue: string;
+  startsAt: Date;
+  tickets: number;
+  /** Rupees. */
+  totalPrice: number;
+  /** Where the user can see or cancel their bookings. */
+  manageUrl: string;
+}
+
 export interface Mailer {
   sendPasswordReset(to: string, resetUrl: string): Promise<void>;
+  sendBookingConfirmation(to: string, booking: BookingConfirmation): Promise<void>;
 }
 
 type MailEnv = Pick<Env, 'NODE_ENV' | 'PASSWORD_RESET_TTL_MINUTES'> &
-  Partial<Pick<Env, 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'MAIL_FROM'>>;
+  Partial<Pick<Env, 'APP_TIMEZONE' | 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_USER' | 'SMTP_PASS' | 'MAIL_FROM'>>;
 
 export function mailConfigFromEnv(source: MailEnv): MailConfig {
   const smtp =
@@ -58,15 +75,26 @@ export function mailConfigFromEnv(source: MailEnv): MailConfig {
         }
       : undefined;
 
-  return { nodeEnv: source.NODE_ENV, resetTtlMinutes: source.PASSWORD_RESET_TTL_MINUTES, smtp };
+  return {
+    nodeEnv: source.NODE_ENV,
+    resetTtlMinutes: source.PASSWORD_RESET_TTL_MINUTES,
+    timeZone: source.APP_TIMEZONE ?? 'Asia/Kolkata',
+    smtp,
+  };
 }
 
 const nodemailerTransport: CreateTransport = (options) => createTransport(options);
 
+interface Email {
+  subject: string;
+  text: string;
+  html: string;
+}
+
 /**
  * Outgoing email. With SMTP configured it sends real email through any provider
  * (Gmail, Resend, Brevo...) or a local catcher like Mailpit. Without it, development
- * prints the reset link to the console so the flow can still be tried.
+ * prints a summary to the console so the flows can still be tried.
  *
  * Delivery errors are passed to the caller, which decides what the user sees.
  */
@@ -75,23 +103,38 @@ export function createMailer(config: MailConfig, makeTransport: CreateTransport 
   // Created once: nodemailer opens connections only when sending.
   const transport = smtp ? makeTransport(smtpOptions(smtp)) : undefined;
 
-  return {
-    async sendPasswordReset(to, resetUrl) {
-      if (smtp && transport) {
-        await transport.sendMail({
-          from: smtp.from,
-          to,
-          ...passwordResetEmail(resetUrl, config.resetTtlMinutes),
-        });
-        return;
-      }
+  /**
+   * devSummary is printed in development when there is no SMTP. It may contain secrets
+   * (the reset link), so it is never printed in production.
+   */
+  async function deliver(to: string, email: Email, devSummary: string): Promise<void> {
+    if (smtp && transport) {
+      await transport.sendMail({ from: smtp.from, to, ...email });
+      return;
+    }
 
-      if (config.nodeEnv === 'development') {
-        console.log(`[mailer] Password reset link for ${to}:\n  ${resetUrl}`);
-      } else if (config.nodeEnv === 'production') {
-        // Never log the link itself in production: anyone reading the logs could use it.
-        console.warn(`[mailer] No email provider configured; password reset email for ${to} was not sent.`);
-      }
+    if (config.nodeEnv === 'development') {
+      console.log(`[mailer] ${devSummary}`);
+    } else if (config.nodeEnv === 'production') {
+      console.warn(`[mailer] No email provider configured; "${email.subject}" email for ${to} was not sent.`);
+    }
+  }
+
+  return {
+    sendPasswordReset(to, resetUrl) {
+      return deliver(
+        to,
+        passwordResetEmail(resetUrl, config.resetTtlMinutes),
+        `Password reset link for ${to}:\n  ${resetUrl}`,
+      );
+    },
+
+    sendBookingConfirmation(to, booking) {
+      return deliver(
+        to,
+        bookingConfirmationEmail(booking, config.timeZone),
+        `Booking confirmation for ${to}: ${booking.eventName}, ${ticketCount(booking.tickets)}`,
+      );
     },
   };
 }
@@ -102,7 +145,7 @@ function smtpOptions(smtp: SmtpConfig): SmtpOptions {
   return options;
 }
 
-function passwordResetEmail(resetUrl: string, ttlMinutes: number) {
+function passwordResetEmail(resetUrl: string, ttlMinutes: number): Email {
   const expiry = `This link expires in ${ttlMinutes} minutes and can only be used once.`;
   const ignore = "If you didn't ask to reset your password, you can ignore this email.";
   const url = escapeHtml(resetUrl);
@@ -117,6 +160,42 @@ function passwordResetEmail(resetUrl: string, ttlMinutes: number) {
 <p>${expiry}</p>
 <p>${escapeHtml(ignore)}</p>`,
   };
+}
+
+function bookingConfirmationEmail(booking: BookingConfirmation, timeZone: string): Email {
+  const when = new Intl.DateTimeFormat('en-IN', { dateStyle: 'full', timeStyle: 'short', timeZone }).format(
+    booking.startsAt,
+  );
+  const total = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(booking.totalPrice);
+  const rows: [string, string][] = [
+    ['Event', booking.eventName],
+    ['Venue', booking.venue],
+    ['When', when],
+    ['Tickets', ticketCount(booking.tickets)],
+    ['Total', total],
+    ['Booking ID', booking.bookingId],
+  ];
+  const url = escapeHtml(booking.manageUrl);
+
+  return {
+    subject: `Booking confirmed: ${booking.eventName}`,
+    text: [
+      `Hi ${booking.name},`, '',
+      'Your booking is confirmed.', '',
+      ...rows.map(([label, value]) => `${label}: ${value}`), '',
+      `See or cancel your bookings: ${booking.manageUrl}`,
+    ].join('\n'),
+    html: `<p>Hi ${escapeHtml(booking.name)},</p>
+<p>Your booking is confirmed.</p>
+<table cellpadding="4">
+${rows.map(([label, value]) => `<tr><th align="left">${label}</th><td>${escapeHtml(value)}</td></tr>`).join('\n')}
+</table>
+<p><a href="${url}">See or cancel your bookings</a></p>`,
+  };
+}
+
+function ticketCount(tickets: number): string {
+  return `${tickets} ${tickets === 1 ? 'ticket' : 'tickets'}`;
 }
 
 function escapeHtml(value: string): string {

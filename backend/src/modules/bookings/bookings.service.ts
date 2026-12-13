@@ -1,5 +1,7 @@
 import type { Booking, Event, User } from '@prisma/client';
 import { prisma } from '../../config/db';
+import { env } from '../../config/env';
+import { mailer } from '../../services/mailer';
 import { pageMeta, toSkipTake, type Pagination } from '../../common/pagination';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../errors';
 import type { CreateBookingInput, ListAllBookingsQuery } from './bookings.schemas';
@@ -29,7 +31,7 @@ export function toBookingDto<T extends Booking>(booking: T): Omit<T, 'totalPrice
 }
 
 export async function createBooking(userId: string, input: CreateBookingInput): Promise<BookingDto> {
-  const booking = await prisma.$transaction(async (tx) => {
+  const { booking, event, user } = await prisma.$transaction(async (tx) => {
     const event = await tx.event.findUnique({ where: { id: input.eventId } });
     if (!event) throw new NotFoundError('Event not found');
     if (event.startsAt <= new Date()) throw new ValidationError('This event has already started');
@@ -42,7 +44,7 @@ export async function createBooking(userId: string, input: CreateBookingInput): 
     });
     if (count === 0) throw new ValidationError('Not enough seats available');
 
-    return tx.booking.create({
+    const booking = await tx.booking.create({
       data: {
         userId,
         eventId: event.id,
@@ -51,9 +53,28 @@ export async function createBooking(userId: string, input: CreateBookingInput): 
         totalPrice: event.ticketPrice.mul(input.tickets),
       },
     });
+    const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, email: true } });
+    return { booking, event, user };
   });
 
-  return toBookingDto(booking);
+  const dto = toBookingDto(booking);
+
+  // Not awaited: the booking is already saved, so the user shouldn't wait for (or be
+  // failed by) the email server. Failures are logged and the booking stands.
+  mailer
+    .sendBookingConfirmation(user.email, {
+      name: user.name,
+      bookingId: dto.id,
+      eventName: event.name,
+      venue: event.venue,
+      startsAt: event.startsAt,
+      tickets: dto.tickets,
+      totalPrice: dto.totalPrice,
+      manageUrl: `${env.APP_URL}/bookings`,
+    })
+    .catch((err) => console.error('[bookings] Failed to send booking confirmation email', err));
+
+  return dto;
 }
 
 export async function listMyBookings(userId: string): Promise<BookingWithEventDto[]> {

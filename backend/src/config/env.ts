@@ -11,6 +11,11 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   /** Frontend URL, used to build links in emails. */
   APP_URL: z.url().default('http://localhost:5173'),
+  /** IANA time zone for dates written into emails. */
+  APP_TIMEZONE: z.preprocess(
+    emptyAsUnset,
+    z.string().refine(isTimeZone, 'Unknown time zone').default('Asia/Kolkata'),
+  ),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
@@ -32,9 +37,22 @@ const envSchema = z.object({
   }
 });
 
-/** An optional setting where an empty value (as in a copied .env.example) counts as not set. */
+/** An empty value (as in a copied .env.example) counts as not set. */
+function emptyAsUnset(value: unknown): unknown {
+  return value === '' ? undefined : value;
+}
+
 function optionalString() {
-  return z.preprocess((value) => (value === '' ? undefined : value), z.string().optional());
+  return z.preprocess(emptyAsUnset, z.string().optional());
+}
+
+function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export type Env = z.infer<typeof envSchema>;
