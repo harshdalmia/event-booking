@@ -91,3 +91,15 @@ export function eventFixture(
 export function pageOf<T>(items: T[], page = 1, pageSize = 12, total = items.length) {
   return { page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
 }
+
+/** A booking as the admin endpoint GET /api/bookings returns it (with user and event). */
+export function adminBookingFixture(
+  overrides: Parameters<typeof bookingFixture>[0] = {},
+  event: Parameters<typeof bookingFixture>[1] = {},
+  user: Partial<{ id: string; name: string; email: string }> = {},
+) {
+  return {
+    ...bookingFixture(overrides, event),
+    user: { id: user.id ?? jane.id, name: user.name ?? jane.name, email: user.email ?? jane.email },
+  };
+}
