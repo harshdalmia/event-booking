@@ -6,13 +6,14 @@ import { toBookingDto } from '../../src/modules/bookings/bookings.service';
 const now = new Date('2027-01-01T00:00:00Z');
 
 describe('toPublicUser', () => {
-  it('never includes the password hash', () => {
+  it('never includes the password hash or the token version', () => {
     const user: User = {
       id: 'u1',
       name: 'Jane',
       email: 'jane@example.com',
       passwordHash: '$2b$10$secret',
       role: 'USER',
+      tokenVersion: 3,
       createdAt: now,
       updatedAt: now,
     };
@@ -20,6 +21,7 @@ describe('toPublicUser', () => {
     const result = toPublicUser(user);
 
     expect(result).not.toHaveProperty('passwordHash');
+    expect(result).not.toHaveProperty('tokenVersion');
     expect(JSON.stringify(result)).not.toContain('$2b$');
     expect(result).toMatchObject({ id: 'u1', email: 'jane@example.com', role: 'USER' });
   });

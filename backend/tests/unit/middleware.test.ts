@@ -27,28 +27,22 @@ beforeEach(() => {
 });
 
 describe('authenticate', () => {
-  it('sets req.user from a valid Bearer token', () => {
-    const token = jwt.sign({ role: 'ADMIN' }, secret, { subject: 'user-1', expiresIn: '1h' });
-    const req = fakeReq({ headers: { authorization: `Bearer ${token}` } });
-
-    authenticate(req, res, next);
-
-    expect(req.user).toEqual({ id: 'user-1', role: 'ADMIN' });
-    expect(next).toHaveBeenCalled();
-  });
-
+  // The database checks (user exists, token version, current role) are covered in
+  // tests/integration/sessions.test.ts. These cases are rejected before any lookup.
   it.each([
     ['no header', undefined],
     ['a non-Bearer scheme', 'Basic abc'],
     ['a malformed token', 'Bearer nope'],
-    ['a token signed with another secret', `Bearer ${jwt.sign({ role: 'USER' }, 'other', { subject: 'u' })}`],
-    ['an expired token', `Bearer ${jwt.sign({ role: 'USER', exp: Math.floor(Date.now() / 1000) - 10 }, secret, { subject: 'u' })}`],
-    ['a token without a subject', `Bearer ${jwt.sign({ role: 'USER' }, secret)}`],
-    ['a token without a role', `Bearer ${jwt.sign({}, secret, { subject: 'u' })}`],
-  ])('throws UnauthorizedError for %s', (_label, authorization) => {
+    ['a token signed with another secret', `Bearer ${jwt.sign({ ver: 0 }, 'other', { subject: 'u' })}`],
+    ['an expired token', `Bearer ${jwt.sign({ ver: 0, exp: Math.floor(Date.now() / 1000) - 10 }, secret, { subject: 'u' })}`],
+    ['a token without a subject', `Bearer ${jwt.sign({ ver: 0 }, secret)}`],
+    ['a token without a version (issued before versions existed)', `Bearer ${jwt.sign({ role: 'USER' }, secret, { subject: 'u' })}`],
+    ['a token with a non-integer version', `Bearer ${jwt.sign({ ver: '0' }, secret, { subject: 'u' })}`],
+  ])('rejects with UnauthorizedError for %s', async (_label, authorization) => {
     const req = fakeReq({ headers: authorization ? { authorization } : {} });
 
-    expect(() => authenticate(req, res, next)).toThrow(UnauthorizedError);
+    // Promise.resolve().then(...) also turns a synchronous throw into a rejection.
+    await expect(Promise.resolve().then(() => authenticate(req, res, next))).rejects.toThrow(UnauthorizedError);
     expect(next).not.toHaveBeenCalled();
   });
 });
