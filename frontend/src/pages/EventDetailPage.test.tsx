@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest';
+import { screen } from '@testing-library/react';
+import { Route, Routes, useLocation } from 'react-router';
+import { EventDetailPage } from './EventDetailPage';
+import { mockApi, pending, type MockResponse } from '../test/mockApi';
+import { renderWithProviders } from '../test/utils';
+import { daysFromNow, eventFixture, jane } from '../test/fixtures';
+
+type EventDto = ReturnType<typeof eventFixture>;
+
+function LoginProbe() {
+  const from = (useLocation().state as { from?: { pathname: string } } | null)?.from?.pathname;
+  return <h1>Login page (from {from ?? 'nowhere'})</h1>;
+}
+
+function renderDetail({ id = 'e-1', loggedIn = true } = {}) {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/events/:id" element={<EventDetailPage />} />
+      <Route path="/" element={<h1>Events page</h1>} />
+      <Route path="/login" element={<LoginProbe />} />
+      <Route path="/bookings" element={<h1>My bookings page</h1>} />
+    </Routes>,
+    { route: `/events/${id}`, token: loggedIn ? 'saved-token' : undefined },
+  );
+}
+
+/** Mocks the event (and the logged-in user). Extra routes are merged in. */
+function mockEvent(event: EventDto, extra: Record<string, MockResponse | (() => MockResponse)> = {}) {
+  return mockApi({
+    'GET /api/auth/me': { status: 200, body: { user: jane } },
+    [`GET /api/events/${event.id}`]: { status: 200, body: { event } },
+    ...extra,
+  });
+}
+
+describe('EventDetailPage', () => {
+  describe('loading the event', () => {
+    it('shows a loading state', () => {
+      mockApi({ 'GET /api/events/e-1': () => pending() });
+
+      renderDetail({ loggedIn: false });
+
+      expect(screen.getByRole('status')).toHaveTextContent(/loading/i);
+    });
+
+    it('shows "Event not found" with a way back for a missing event', async () => {
+      mockApi({ 'GET /api/events/missing': { status: 404, body: { message: 'Event not found' } } });
+
+      renderDetail({ id: 'missing', loggedIn: false });
+
+      expect(await screen.findByRole('heading', { name: 'Event not found' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /back to events/i })).toHaveAttribute('href', '/');
+    });
+
+    it('shows an error for other failures', async () => {
+      mockApi({ 'GET /api/events/e-1': { status: 500, body: { message: 'Internal server error' } } });
+
+      renderDetail({ loggedIn: false });
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/could not load this event/i);
+    });
+
+    it('shows the event details', async () => {
+      mockEvent(
+        eventFixture({
+          id: 'e-1',
+          name: 'Rock Night',
+          venue: 'Arena Hall',
+          category: 'CONCERT',
+          ticketPrice: 499,
+          seatsAvailable: 40,
+        }),
+      );
+
+      renderDetail();
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Rock Night' })).toBeInTheDocument();
+      const main = screen.getByRole('main');
+      expect(main).toHaveTextContent('Concert');
+      expect(main).toHaveTextContent('Arena Hall');
+      expect(main).toHaveTextContent('₹499.00');
+      expect(main).toHaveTextContent('40 seats left');
+    });
+  });
+
+  describe('booking form', () => {
+    it('shows a live total as the ticket count changes', async () => {
+      mockEvent(eventFixture({ id: 'e-1', ticketPrice: 499 }));
+      const { user } = renderDetail();
+
+      const tickets = await screen.findByLabelText('Tickets');
+      expect(tickets).toHaveValue(1);
+      expect(screen.getByText('Total: ₹499.00')).toBeInTheDocument();
+
+      await user.clear(tickets);
+      await user.type(tickets, '3');
+
+      expect(screen.getByText('Total: ₹1,497.00')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['0', 'Book at least 1 ticket'],
+      ['2.5', 'Enter a whole number of tickets'],
+      ['6', 'Only 5 seats left'],
+    ])('rejects %s tickets before sending anything', async (value, message) => {
+      const { calls } = mockEvent(eventFixture({ id: 'e-1', seatsAvailable: 5 }));
+      const { user } = renderDetail();
+
+      const tickets = await screen.findByLabelText('Tickets');
+      await user.clear(tickets);
+      await user.type(tickets, value);
+      await user.click(screen.getByRole('button', { name: 'Book tickets' }));
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    });
+
+    it('books, sends tickets as a number, confirms and refreshes the seat count', async () => {
+      let event = eventFixture({ id: 'e-1', ticketPrice: 499, seatsAvailable: 40 });
+      const { calls } = mockApi({
+        'GET /api/auth/me': { status: 200, body: { user: jane } },
+        'GET /api/events/e-1': () => ({ status: 200, body: { event } }),
+        'POST /api/bookings': () => {
+          event = { ...event, seatsAvailable: 38 };
+          return {
+            status: 201,
+            body: { booking: { id: 'b-1', eventId: 'e-1', tickets: 2, totalPrice: 998, status: 'CONFIRMED' } },
+          };
+        },
+      });
+      const { user } = renderDetail();
+
+      const tickets = await screen.findByLabelText('Tickets');
+      await user.clear(tickets);
+      await user.type(tickets, '2');
+      await user.click(screen.getByRole('button', { name: 'Book tickets' }));
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Booked 2 tickets for ₹998.00.');
+      expect(screen.getByRole('link', { name: 'View my bookings' })).toHaveAttribute('href', '/bookings');
+      expect(await screen.findByText('38 seats left')).toBeInTheDocument();
+      expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ eventId: 'e-1', tickets: 2 });
+    });
+
+    it('shows the server message when booking fails', async () => {
+      mockEvent(eventFixture({ id: 'e-1' }), {
+        'POST /api/bookings': { status: 400, body: { message: 'Not enough seats available' } },
+      });
+      const { user } = renderDetail();
+
+      await user.click(await screen.findByRole('button', { name: 'Book tickets' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Not enough seats available');
+    });
+
+    it('disables the button while booking', async () => {
+      mockEvent(eventFixture({ id: 'e-1' }), { 'POST /api/bookings': () => pending() as never });
+      const { user } = renderDetail();
+
+      await user.click(await screen.findByRole('button', { name: 'Book tickets' }));
+
+      expect(await screen.findByRole('button', { name: /booking/i })).toBeDisabled();
+    });
+  });
+
+  describe('when booking is not possible', () => {
+    it('asks a logged-out visitor to log in, and brings them back afterwards', async () => {
+      mockApi({ 'GET /api/events/e-1': { status: 200, body: { event: eventFixture({ id: 'e-1' }) } } });
+      const { user } = renderDetail({ loggedIn: false });
+
+      await user.click(await screen.findByRole('link', { name: 'Log in to book' }));
+
+      expect(await screen.findByRole('heading', { name: 'Login page (from /events/e-1)' })).toBeInTheDocument();
+    });
+
+    it('shows "Sold out" and no form when there are no seats left', async () => {
+      mockEvent(eventFixture({ id: 'e-1', seatsAvailable: 0 }));
+
+      renderDetail();
+
+      expect(await screen.findByText('Sold out')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Tickets')).not.toBeInTheDocument();
+    });
+
+    it('explains that an event that has started can no longer be booked', async () => {
+      mockEvent(eventFixture({ id: 'e-1', startsAt: daysFromNow(-1) }));
+
+      renderDetail();
+
+      expect(await screen.findByText('This event has already started.')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Tickets')).not.toBeInTheDocument();
+    });
+  });
+});
