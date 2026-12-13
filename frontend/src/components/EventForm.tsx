@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import type { Event, EventInput } from '../api/events';
 import { CATEGORIES, categoryLabel, type CategoryValue } from '../lib/format';
+import { FormMessage, InputField, SelectField } from './FormField';
 
 // Inputs hold strings; they're converted to numbers and an ISO date on submit.
 const baseSchema = z.object({
@@ -79,66 +80,27 @@ export function EventForm({ event, onSubmit, onCancel, isSubmitting, serverError
     onSubmit(isEdit ? input : { ...input, seatsAvailable: Number(values.seatsAvailable) });
   });
 
-  const field = (
-    name: keyof FormValues,
-    label: string,
-    input: React.InputHTMLAttributes<HTMLInputElement> = {},
-  ) => {
-    const error = errors[name]?.message;
-    return (
-      <div>
-        <label htmlFor={`event-${name}`} className="block text-sm font-medium">
-          {label}
-        </label>
-        <input
-          id={`event-${name}`}
-          aria-invalid={!!error}
-          aria-describedby={error ? `event-${name}-error` : undefined}
-          className="mt-1 w-full rounded border px-3 py-2"
-          {...input}
-          {...register(name)}
-        />
-        {error && (
-          <p id={`event-${name}-error`} className="mt-1 text-sm text-red-600">
-            {error}
-          </p>
-        )}
-      </div>
-    );
-  };
+  const field = (name: keyof FormValues, label: string, input: React.ComponentProps<'input'> = {}) => (
+    <InputField id={`event-${name}`} label={label} error={errors[name]?.message} {...input} {...register(name)} />
+  );
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
-      {serverError && (
-        <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
-          {serverError}
-        </p>
-      )}
+      {serverError && <FormMessage tone="error">{serverError}</FormMessage>}
 
       <div className="grid gap-4 sm:grid-cols-2">
         {field('eventCode', 'Event code')}
         {field('name', 'Name')}
         {field('venue', 'Venue')}
 
-        <div>
-          <label htmlFor="event-category" className="block text-sm font-medium">
-            Category
-          </label>
-          <select
-            id="event-category"
-            aria-invalid={!!errors.category}
-            className="mt-1 w-full rounded border px-3 py-2"
-            {...register('category')}
-          >
-            <option value="">Choose…</option>
-            {CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {categoryLabel(category)}
-              </option>
-            ))}
-          </select>
-          {errors.category && <p className="mt-1 text-sm text-red-600">{errors.category.message}</p>}
-        </div>
+        <SelectField id="event-category" label="Category" error={errors.category?.message} {...register('category')}>
+          <option value="">Choose…</option>
+          {CATEGORIES.map((category) => (
+            <option key={category} value={category}>
+              {categoryLabel(category)}
+            </option>
+          ))}
+        </SelectField>
 
         {field('startsAt', 'Starts at', { type: 'datetime-local' })}
         {field('ticketPrice', 'Ticket price', { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' })}

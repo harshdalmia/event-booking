@@ -3,8 +3,9 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, Navigate } from 'react-router';
-import { ApiError } from '../api/client';
+import { FormMessage, InputField } from '../components/FormField';
 import { useAuth } from '../hooks/useAuth';
+import { errorMessage } from '../lib/errors';
 
 // Mirrors the backend rules so most mistakes are caught before a request is sent.
 const registerSchema = z.object({
@@ -36,51 +37,27 @@ export function RegisterPage() {
     try {
       await registerUser(values); // logs in, which triggers the redirect above
     } catch (err) {
-      setServerError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      setServerError(errorMessage(err));
     }
   });
-
-  const fields = [
-    { name: 'name', label: 'Name', type: 'text', autoComplete: 'name' },
-    { name: 'email', label: 'Email', type: 'email', autoComplete: 'email' },
-    { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password' },
-  ] as const;
 
   return (
     <main className="mx-auto mt-16 max-w-sm px-4">
       <h1 className="mb-6 text-2xl font-semibold">Create an account</h1>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {serverError && (
-          <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
-            {serverError}
-          </p>
-        )}
+        {serverError && <FormMessage tone="error">{serverError}</FormMessage>}
 
-        {fields.map((field) => {
-          const error = errors[field.name];
-          return (
-            <div key={field.name}>
-              <label htmlFor={field.name} className="block text-sm font-medium">
-                {field.label}
-              </label>
-              <input
-                id={field.name}
-                type={field.type}
-                autoComplete={field.autoComplete}
-                aria-invalid={!!error}
-                aria-describedby={error ? `${field.name}-error` : undefined}
-                className="mt-1 w-full rounded border px-3 py-2"
-                {...register(field.name)}
-              />
-              {error && (
-                <p id={`${field.name}-error`} className="mt-1 text-sm text-red-600">
-                  {error.message}
-                </p>
-              )}
-            </div>
-          );
-        })}
+        <InputField id="name" label="Name" autoComplete="name" error={errors.name?.message} {...register('name')} />
+        <InputField id="email" label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
+        <InputField
+          id="password"
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          error={errors.password?.message}
+          {...register('password')}
+        />
 
         <button
           type="submit"

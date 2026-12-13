@@ -1,27 +1,38 @@
 import { useState } from 'react';
-import { ApiError } from '../api/client';
 import type { Event, EventInput } from '../api/events';
 import { AdminNav } from '../components/AdminNav';
 import { EventForm } from '../components/EventForm';
 import { Pagination } from '../components/Pagination';
 import { useAddSeats, useCreateEvent, useDeleteEvent, useEvents, useUpdateEvent } from '../hooks/useEvents';
+import { errorMessage } from '../lib/errors';
 import { formatDateTime, formatPrice } from '../lib/format';
 
 const PAGE_SIZE = 20;
 
 type Panel = { mode: 'create' } | { mode: 'edit'; event: Event } | null;
+type Period = 'upcoming' | 'past';
 
 function messageOf(error: unknown): string | null {
-  if (!error) return null;
-  return error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
+  return error ? errorMessage(error) : null;
 }
 
 export function AdminEventsPage() {
+  const [period, setPeriod] = useState<Period>('upcoming');
   const [page, setPage] = useState(1);
   const [panel, setPanel] = useState<Panel>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const { data, isPending, isError } = useEvents({ page, pageSize: PAGE_SIZE });
+  const { data, isPending, isError } = useEvents({
+    // Upcoming is the API's default, so it's left out of the request.
+    period: period === 'past' ? 'past' : undefined,
+    page,
+    pageSize: PAGE_SIZE,
+  });
+
+  const showPeriod = (next: Period) => {
+    setPeriod(next);
+    setPage(1);
+  };
   const createEvent = useCreateEvent();
   const updateEvent = useUpdateEvent();
   const deleteEvent = useDeleteEvent();
@@ -91,7 +102,20 @@ export function AdminEventsPage() {
         </section>
       )}
 
-      <div className="mt-6">
+      <div role="group" aria-label="Show events" className="mt-6 inline-flex rounded border bg-white">
+        {(['upcoming', 'past'] as const).map((value) => (
+          <button
+            key={value}
+            onClick={() => showPeriod(value)}
+            aria-pressed={period === value}
+            className={`px-4 py-1.5 text-sm ${period === value ? 'bg-indigo-600 text-white' : 'hover:bg-gray-50'}`}
+          >
+            {value === 'upcoming' ? 'Upcoming' : 'Past'}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-4">
         {isPending ? (
           <p role="status" className="text-gray-500">
             Loading events…
@@ -102,7 +126,7 @@ export function AdminEventsPage() {
           </p>
         ) : data.events.length === 0 ? (
           <p className="rounded border bg-white p-6 text-center text-gray-600">
-            No upcoming events. Create one to get started.
+            {period === 'past' ? 'No past events.' : 'No upcoming events. Create one to get started.'}
           </p>
         ) : (
           <>
@@ -124,6 +148,7 @@ export function AdminEventsPage() {
                     <EventRow
                       key={event.id}
                       event={event}
+                      canAddSeats={period === 'upcoming'}
                       onEdit={() => openPanel({ mode: 'edit', event })}
                       onDelete={() => {
                         setNotice(null);
@@ -145,11 +170,14 @@ export function AdminEventsPage() {
 
 function EventRow({
   event,
+  canAddSeats,
   onEdit,
   onDelete,
   isDeleting,
 }: {
   event: Event;
+  /** Adding seats to an event that has already happened makes no sense. */
+  canAddSeats: boolean;
   onEdit: () => void;
   onDelete: () => void;
   isDeleting: boolean;
@@ -194,13 +222,15 @@ function EventRow({
             <button onClick={onEdit} aria-label={`Edit ${event.name}`} className="rounded border px-2 py-1">
               Edit
             </button>
-            <button
-              onClick={() => setAddingSeats(true)}
-              aria-label={`Add seats to ${event.name}`}
-              className="rounded border px-2 py-1"
-            >
-              Add seats
-            </button>
+            {canAddSeats && (
+              <button
+                onClick={() => setAddingSeats(true)}
+                aria-label={`Add seats to ${event.name}`}
+                className="rounded border px-2 py-1"
+              >
+                Add seats
+              </button>
+            )}
             <button
               onClick={() => setConfirmingDelete(true)}
               aria-label={`Delete ${event.name}`}

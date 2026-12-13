@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { BookingStatus } from '../api/bookings';
 import { AdminNav } from '../components/AdminNav';
+import { SelectField } from '../components/FormField';
 import { Pagination } from '../components/Pagination';
 import { useAllBookings } from '../hooks/useBookings';
 import { formatDateTime, formatPrice } from '../lib/format';
@@ -19,24 +20,20 @@ export function AdminBookingsPage() {
 
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <h2 className="text-xl font-semibold">All bookings</h2>
-        <div>
-          <label htmlFor="status-filter" className="block text-sm font-medium">
-            Status
-          </label>
-          <select
-            id="status-filter"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value as BookingStatus | '');
-              setPage(1); // a new filter starts on page 1
-            }}
-            className="mt-1 rounded border px-3 py-2"
-          >
-            <option value="">All statuses</option>
-            <option value="CONFIRMED">Confirmed</option>
-            <option value="CANCELLED">Cancelled</option>
-          </select>
-        </div>
+        <SelectField
+          id="status-filter"
+          label="Status"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as BookingStatus | '');
+            setPage(1); // a new filter starts on page 1
+          }}
+          className="mt-1 rounded border px-3 py-2"
+        >
+          <option value="">All statuses</option>
+          <option value="CONFIRMED">Confirmed</option>
+          <option value="CANCELLED">Cancelled</option>
+        </SelectField>
       </div>
 
       <div className="mt-6">

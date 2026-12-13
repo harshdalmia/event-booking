@@ -6,6 +6,7 @@ import type { Event } from '../api/events';
 import { useAuth } from '../hooks/useAuth';
 import { useCreateBooking } from '../hooks/useBookings';
 import { useEvent } from '../hooks/useEvents';
+import { errorMessage } from '../lib/errors';
 import { categoryLabel, formatDateTime, formatPrice, formatSeatsLeft } from '../lib/format';
 
 export function EventDetailPage() {
@@ -135,11 +136,7 @@ function BookingForm({ event }: { event: Event }) {
     );
   });
 
-  const serverError = createBooking.error
-    ? createBooking.error instanceof ApiError
-      ? createBooking.error.message
-      : 'Something went wrong. Please try again.'
-    : null;
+  const serverError = createBooking.error ? errorMessage(createBooking.error) : null;
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-3">

@@ -3,8 +3,9 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { ApiError } from '../api/client';
 import { resetPasswordRequest } from '../api/auth';
+import { FormMessage, InputField } from '../components/FormField';
+import { errorMessage } from '../lib/errors';
 
 const INVALID_LINK = 'This reset link is invalid or has expired. Please request a new one.';
 
@@ -47,9 +48,7 @@ export function ResetPasswordPage() {
     return (
       <main className="mx-auto mt-16 max-w-sm space-y-4 px-4">
         <h1 className="text-2xl font-semibold">Reset your password</h1>
-        <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
-          {INVALID_LINK}
-        </p>
+        <FormMessage tone="error">{INVALID_LINK}</FormMessage>
         <RequestNewLink />
       </main>
     );
@@ -61,14 +60,9 @@ export function ResetPasswordPage() {
       const { message } = await resetPasswordRequest({ token, password });
       navigate('/login', { replace: true, state: { message } });
     } catch (err) {
-      setServerError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      setServerError(errorMessage(err));
     }
   });
-
-  const fields = [
-    { name: 'password', label: 'New password' },
-    { name: 'confirmPassword', label: 'Confirm new password' },
-  ] as const;
 
   return (
     <main className="mx-auto mt-16 max-w-sm px-4">
@@ -76,38 +70,28 @@ export function ResetPasswordPage() {
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {serverError && (
-          <div className="space-y-2 rounded bg-red-50 p-3 text-sm">
-            <p role="alert" className="text-red-700">
-              {serverError}
-            </p>
+          <div className="space-y-2">
+            <FormMessage tone="error">{serverError}</FormMessage>
             <RequestNewLink />
           </div>
         )}
 
-        {fields.map((field) => {
-          const error = errors[field.name];
-          return (
-            <div key={field.name}>
-              <label htmlFor={field.name} className="block text-sm font-medium">
-                {field.label}
-              </label>
-              <input
-                id={field.name}
-                type="password"
-                autoComplete="new-password"
-                aria-invalid={!!error}
-                aria-describedby={error ? `${field.name}-error` : undefined}
-                className="mt-1 w-full rounded border px-3 py-2"
-                {...register(field.name)}
-              />
-              {error && (
-                <p id={`${field.name}-error`} className="mt-1 text-sm text-red-600">
-                  {error.message}
-                </p>
-              )}
-            </div>
-          );
-        })}
+        <InputField
+          id="password"
+          label="New password"
+          type="password"
+          autoComplete="new-password"
+          error={errors.password?.message}
+          {...register('password')}
+        />
+        <InputField
+          id="confirmPassword"
+          label="Confirm new password"
+          type="password"
+          autoComplete="new-password"
+          error={errors.confirmPassword?.message}
+          {...register('confirmPassword')}
+        />
 
         <button
           type="submit"

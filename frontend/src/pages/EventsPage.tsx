@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { useSearchParams } from 'react-router';
 import type { EventFilters } from '../api/events';
 import { EventCard } from '../components/EventCard';
+import { InputField, SelectField } from '../components/FormField';
 import { Pagination } from '../components/Pagination';
 import { useEvents } from '../hooks/useEvents';
 import { CATEGORIES, categoryLabel } from '../lib/format';
@@ -106,36 +107,47 @@ export function EventsPage() {
       <h1 className="text-2xl font-semibold">Upcoming events</h1>
 
       <form onSubmit={onSearch} noValidate className="mt-6 grid gap-4 rounded border bg-white p-4 md:grid-cols-6">
-        <Field label="Search events" id="q" className="md:col-span-2">
-          <input id="q" type="search" placeholder="Name, venue or code" className={inputClass} {...register('q')} />
-        </Field>
+        <InputField
+          id="q"
+          label="Search events"
+          type="search"
+          placeholder="Name, venue or code"
+          containerClassName="md:col-span-2"
+          {...register('q')}
+        />
 
-        <Field label="Category" id="category">
-          <select id="category" className={inputClass} {...register('category')}>
+        <SelectField id="category" label="Category" {...register('category')}>
             <option value="">All categories</option>
             {CATEGORIES.map((category) => (
               <option key={category} value={category}>
                 {categoryLabel(category)}
               </option>
             ))}
-          </select>
-        </Field>
+        </SelectField>
 
-        <Field label="From" id="from">
-          <input id="from" type="date" className={inputClass} {...register('from')} />
-        </Field>
+        <InputField id="from" label="From" type="date" {...register('from')} />
 
-        <Field label="To" id="to" error={errors.to?.message}>
-          <input id="to" type="date" className={inputClass} {...register('to')} />
-        </Field>
+        <InputField id="to" label="To" type="date" error={errors.to?.message} {...register('to')} />
 
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Min price" id="minPrice" error={errors.minPrice?.message}>
-            <input id="minPrice" type="number" min={0} inputMode="decimal" className={inputClass} {...register('minPrice')} />
-          </Field>
-          <Field label="Max price" id="maxPrice" error={errors.maxPrice?.message}>
-            <input id="maxPrice" type="number" min={0} inputMode="decimal" className={inputClass} {...register('maxPrice')} />
-          </Field>
+          <InputField
+            id="minPrice"
+            label="Min price"
+            type="number"
+            min={0}
+            inputMode="decimal"
+            error={errors.minPrice?.message}
+            {...register('minPrice')}
+          />
+          <InputField
+            id="maxPrice"
+            label="Max price"
+            type="number"
+            min={0}
+            inputMode="decimal"
+            error={errors.maxPrice?.message}
+            {...register('maxPrice')}
+          />
         </div>
 
         <div className="flex gap-2 md:col-span-6">
@@ -171,32 +183,6 @@ export function EventsPage() {
         )}
       </section>
     </main>
-  );
-}
-
-const inputClass = 'mt-1 w-full rounded border px-3 py-2';
-
-function Field({
-  label,
-  id,
-  error,
-  className = '',
-  children,
-}: {
-  label: string;
-  id: string;
-  error?: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={className}>
-      <label htmlFor={id} className="block text-sm font-medium">
-        {label}
-      </label>
-      {children}
-      {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
-    </div>
   );
 }
 

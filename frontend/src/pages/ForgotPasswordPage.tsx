@@ -3,8 +3,9 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link } from 'react-router';
-import { ApiError } from '../api/client';
 import { forgotPasswordRequest } from '../api/auth';
+import { FormMessage, InputField } from '../components/FormField';
+import { errorMessage } from '../lib/errors';
 
 const forgotSchema = z.object({
   email: z.email({ error: 'Enter a valid email address' }),
@@ -29,7 +30,7 @@ export function ForgotPasswordPage() {
       const { message } = await forgotPasswordRequest(email);
       setSentMessage(message);
     } catch (err) {
-      setServerError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      setServerError(errorMessage(err));
     }
   });
 
@@ -38,9 +39,7 @@ export function ForgotPasswordPage() {
       <h1 className="mb-2 text-2xl font-semibold">Forgot your password?</h1>
 
       {sentMessage ? (
-        <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">
-          {sentMessage}
-        </p>
+        <FormMessage tone="success">{sentMessage}</FormMessage>
       ) : (
         <>
           <p className="mb-6 text-sm text-gray-600">
@@ -48,31 +47,9 @@ export function ForgotPasswordPage() {
           </p>
 
           <form onSubmit={onSubmit} noValidate className="space-y-4">
-            {serverError && (
-              <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
-                {serverError}
-              </p>
-            )}
+            {serverError && <FormMessage tone="error">{serverError}</FormMessage>}
 
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium">
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                autoComplete="email"
-                aria-invalid={!!errors.email}
-                aria-describedby={errors.email ? 'email-error' : undefined}
-                className="mt-1 w-full rounded border px-3 py-2"
-                {...register('email')}
-              />
-              {errors.email && (
-                <p id="email-error" className="mt-1 text-sm text-red-600">
-                  {errors.email.message}
-                </p>
-              )}
-            </div>
+            <InputField id="email" label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
 
             <button
               type="submit"

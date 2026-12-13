@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import type { BookingWithEvent } from '../api/bookings';
-import { ApiError } from '../api/client';
 import { useCancelBooking, useMyBookings } from '../hooks/useBookings';
+import { errorMessage } from '../lib/errors';
 import { formatDateTime, formatPrice } from '../lib/format';
 
 interface Groups {
@@ -103,11 +103,7 @@ function BookingCard({ booking, canCancel }: { booking: BookingWithEvent; canCan
   const cancel = useCancelBooking();
   const isCancelled = booking.status === 'CANCELLED';
 
-  const errorMessage = cancel.error
-    ? cancel.error instanceof ApiError
-      ? cancel.error.message
-      : 'Something went wrong. Please try again.'
-    : null;
+  const cancelError = cancel.error ? errorMessage(cancel.error) : null;
 
   return (
     <li className="rounded border bg-white p-4">
@@ -131,9 +127,9 @@ function BookingCard({ booking, canCancel }: { booking: BookingWithEvent; canCan
         </span>
       </div>
 
-      {errorMessage && (
+      {cancelError && (
         <p role="alert" className="mt-3 rounded bg-red-50 p-2 text-sm text-red-700">
-          {errorMessage}
+          {cancelError}
         </p>
       )}
 

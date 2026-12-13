@@ -31,6 +31,8 @@ export interface EventFilters {
   to?: string;
   minPrice?: string;
   maxPrice?: string;
+  /** "past" is admin only; leave it out for upcoming events. */
+  period?: 'upcoming' | 'past';
   page?: number;
   pageSize?: number;
 }

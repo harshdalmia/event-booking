@@ -3,8 +3,9 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, Navigate, useLocation } from 'react-router';
-import { ApiError } from '../api/client';
+import { FormMessage, InputField } from '../components/FormField';
 import { useAuth } from '../hooks/useAuth';
+import { errorMessage } from '../lib/errors';
 
 const loginSchema = z.object({
   email: z.email({ error: 'Enter a valid email address' }),
@@ -39,7 +40,7 @@ export function LoginPage() {
     try {
       await login(values); // sets the user, which triggers the redirect above
     } catch (err) {
-      setServerError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      setServerError(errorMessage(err));
     }
   });
 
@@ -48,61 +49,23 @@ export function LoginPage() {
       <h1 className="mb-6 text-2xl font-semibold">Log in</h1>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {notice && !serverError && (
-          <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">
-            {notice}
-          </p>
-        )}
-        {serverError && (
-          <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">
-            {serverError}
-          </p>
-        )}
+        {notice && !serverError && <FormMessage tone="success">{notice}</FormMessage>}
+        {serverError && <FormMessage tone="error">{serverError}</FormMessage>}
 
-        <div>
-          <label htmlFor="email" className="block text-sm font-medium">
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            autoComplete="email"
-            aria-invalid={!!errors.email}
-            aria-describedby={errors.email ? 'email-error' : undefined}
-            className="mt-1 w-full rounded border px-3 py-2"
-            {...register('email')}
-          />
-          {errors.email && (
-            <p id="email-error" className="mt-1 text-sm text-red-600">
-              {errors.email.message}
-            </p>
-          )}
-        </div>
-
-        <div>
-          <div className="flex items-baseline justify-between">
-            <label htmlFor="password" className="block text-sm font-medium">
-              Password
-            </label>
+        <InputField id="email" label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
+        <InputField
+          id="password"
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          error={errors.password?.message}
+          labelAside={
             <Link to="/forgot-password" className="text-sm text-indigo-600 underline">
               Forgot password?
             </Link>
-          </div>
-          <input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            aria-invalid={!!errors.password}
-            aria-describedby={errors.password ? 'password-error' : undefined}
-            className="mt-1 w-full rounded border px-3 py-2"
-            {...register('password')}
-          />
-          {errors.password && (
-            <p id="password-error" className="mt-1 text-sm text-red-600">
-              {errors.password.message}
-            </p>
-          )}
-        </div>
+          }
+          {...register('password')}
+        />
 
         <button
           type="submit"
