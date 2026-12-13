@@ -41,6 +41,8 @@ const eventFiltersShape = {
     .optional(),
   minPrice: z.coerce.number().nonnegative().optional(),
   maxPrice: z.coerce.number().nonnegative().optional(),
+  /** "past" is admin only (enforced by the route); everyone else gets upcoming events. */
+  period: z.enum(['upcoming', 'past']).default('upcoming'),
   ...paginationQueryShape,
 };
 

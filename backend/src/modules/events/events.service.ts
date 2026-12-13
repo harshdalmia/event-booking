@@ -84,13 +84,17 @@ export async function getEvent(id: string): Promise<EventDto> {
   return toEventDto(event);
 }
 
-function buildEventWhere(query: ListEventsQuery): Prisma.EventWhereInput {
-  const now = new Date();
-  const from = query.from && query.from > now ? query.from : now;
+function buildEventWhere(query: ListEventsQuery, now: Date): Prisma.EventWhereInput {
   const contains = (value: string) => ({ contains: value, mode: 'insensitive' as const });
 
+  // Upcoming: from now (or a later `from`). Past: before now, within any from/to given.
+  const startsAt: Prisma.DateTimeFilter =
+    query.period === 'past'
+      ? { lt: now, gte: query.from, lte: query.to }
+      : { gte: query.from && query.from > now ? query.from : now, lte: query.to };
+
   return {
-    startsAt: { gte: from, lte: query.to },
+    startsAt,
     name: query.name ? contains(query.name) : undefined,
     venue: query.venue ? contains(query.venue) : undefined,
     category: query.category,
@@ -105,11 +109,12 @@ function buildEventWhere(query: ListEventsQuery): Prisma.EventWhereInput {
 export async function listEvents(
   query: ListEventsQuery,
 ): Promise<{ events: EventDto[]; pagination: Pagination }> {
-  const where = buildEventWhere(query);
+  const where = buildEventWhere(query, new Date());
   const [events, total] = await prisma.$transaction([
     prisma.event.findMany({
       where,
-      orderBy: { startsAt: 'asc' },
+      // Upcoming: soonest first. Past: most recent first.
+      orderBy: { startsAt: query.period === 'past' ? 'desc' : 'asc' },
       ...toSkipTake(query.page, query.pageSize),
     }),
     prisma.event.count({ where }),

@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { authenticate } from '../../middleware/authenticate';
 import { requireAdmin } from '../../middleware/requireAdmin';
 import { validate } from '../../middleware/validate';
@@ -7,9 +7,15 @@ import { addSeatsSchema, createEventSchema, updateEventSchema } from './events.s
 
 export const eventsRouter = Router();
 
-eventsRouter.get('/', eventsController.list);
+/** Lists are public, but past events (?period=past) are for admins only. */
+const adminOnlyForPastEvents: RequestHandler = (req, res, next) => {
+  if (req.query.period !== 'past') return next();
+  authenticate(req, res, () => requireAdmin(req, res, next));
+};
+
+eventsRouter.get('/', adminOnlyForPastEvents, eventsController.list);
 // Must come before '/:id', or "search" would be treated as an id.
-eventsRouter.get('/search', eventsController.search);
+eventsRouter.get('/search', adminOnlyForPastEvents, eventsController.search);
 eventsRouter.get('/:id', eventsController.getOne);
 
 // Admin only. requireAdmin runs before validate, so non-admins get 403 regardless of body.

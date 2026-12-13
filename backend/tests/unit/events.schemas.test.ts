@@ -55,8 +55,12 @@ describe('updateEventSchema', () => {
 });
 
 describe('listEventsQuerySchema', () => {
-  it('accepts an empty query and fills in the pagination defaults', () => {
-    expect(listEventsQuerySchema.parse({})).toEqual({ page: 1, pageSize: 20 });
+  it('accepts an empty query and fills in the defaults (upcoming, page 1, 20 per page)', () => {
+    expect(listEventsQuerySchema.parse({})).toEqual({ period: 'upcoming', page: 1, pageSize: 20 });
+  });
+
+  it('rejects an unknown period', () => {
+    expect(listEventsQuerySchema.safeParse({ period: 'someday' }).success).toBe(false);
   });
 
   it('coerces price strings from the query string into numbers', () => {
