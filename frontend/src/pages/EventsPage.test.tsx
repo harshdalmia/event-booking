@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes, useLocation } from 'react-router';
 import { EventsPage } from './EventsPage';
 import { mockApi, pending, type MockRequest } from '../test/mockApi';
@@ -78,7 +78,7 @@ describe('EventsPage', () => {
       renderEvents();
 
       await screen.findByRole('link', { name: 'Rock Night' });
-      expect(lastRequest(calls)).toEqual({ pathname: '/api/events', params: { page: '1', pageSize: '12' } });
+      await waitFor(() => expect(lastRequest(calls)).toEqual({ pathname: '/api/events', params: { page: '1', pageSize: '12' } }));
     });
   });
 
@@ -123,10 +123,10 @@ describe('EventsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Search' }));
 
       await screen.findByText('/?q=rock', { selector: '[data-testid="url"]' });
-      expect(lastRequest(calls)).toEqual({
+      await waitFor(() => expect(lastRequest(calls)).toEqual({
         pathname: '/api/events/search',
         params: { q: 'rock', page: '1', pageSize: '12' },
-      });
+      }));
     });
 
     it('sends category, date range and price range to the list endpoint', async () => {
@@ -142,7 +142,7 @@ describe('EventsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Search' }));
 
       await screen.findByText(/category=SPORTS/, { selector: '[data-testid="url"]' });
-      expect(lastRequest(calls)).toEqual({
+      await waitFor(() => expect(lastRequest(calls)).toEqual({
         pathname: '/api/events',
         params: {
           category: 'SPORTS',
@@ -153,7 +153,7 @@ describe('EventsPage', () => {
           page: '1',
           pageSize: '12',
         },
-      });
+      }));
     });
 
     it('reads filters from the URL on first load and fills in the form', async () => {
@@ -164,10 +164,10 @@ describe('EventsPage', () => {
       await screen.findByRole('link', { name: 'Rock Night' });
       expect(screen.getByLabelText('Search events')).toHaveValue('jazz');
       expect(screen.getByLabelText('Category')).toHaveValue('CONCERT');
-      expect(lastRequest(calls)).toEqual({
+      await waitFor(() => expect(lastRequest(calls)).toEqual({
         pathname: '/api/events/search',
         params: { q: 'jazz', category: 'CONCERT', page: '1', pageSize: '12' },
-      });
+      }));
     });
 
     it.each([
@@ -198,7 +198,7 @@ describe('EventsPage', () => {
       await screen.findByText('/', { selector: '[data-testid="url"]' });
       expect(screen.getByLabelText('Search events')).toHaveValue('');
       expect(screen.getByLabelText('Category')).toHaveValue('');
-      expect(lastRequest(calls)).toEqual({ pathname: '/api/events', params: { page: '1', pageSize: '12' } });
+      await waitFor(() => expect(lastRequest(calls)).toEqual({ pathname: '/api/events', params: { page: '1', pageSize: '12' } }));
     });
   });
 
@@ -228,7 +228,7 @@ describe('EventsPage', () => {
 
       await user.click(within(pagination).getByRole('button', { name: 'Next' }));
       expect(await screen.findByRole('link', { name: 'Show on page 2' })).toBeInTheDocument();
-      expect(lastRequest(calls).params.page).toBe('2');
+      await waitFor(() => expect(lastRequest(calls).params.page).toBe('2'));
       expect(screen.getByTestId('url')).toHaveTextContent('/?page=2');
 
       await user.click(screen.getByRole('button', { name: 'Next' }));
@@ -246,7 +246,53 @@ describe('EventsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Search' }));
 
       await screen.findByText('/?q=rock', { selector: '[data-testid="url"]' });
-      expect(lastRequest(calls).params.page).toBe('1');
+      await waitFor(() => expect(lastRequest(calls).params.page).toBe('1'));
     });
+  });
+});
+
+describe('EventsPage: category chips', () => {
+  function chips() {
+    return within(screen.getByRole('group', { name: 'Browse by category' }));
+  }
+
+  it('offers every category plus "All", with "All" selected by default', async () => {
+    mockEvents([eventFixture()]);
+
+    renderEvents();
+    await screen.findByRole('link', { name: 'Rock Night' });
+
+    const names = chips()
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+    expect(names).toEqual(['All', 'Concert', 'Conference', 'Sports', 'Theatre']);
+    expect(chips().getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    expect(chips().getByRole('button', { name: 'Theatre' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('filters at once on click, keeps the search text and goes back to page 1', async () => {
+    const { calls } = mockEvents([eventFixture()]);
+    const { user } = renderEvents('/?q=rock&page=2');
+    await screen.findByRole('link', { name: 'Rock Night' });
+
+    await user.click(chips().getByRole('button', { name: 'Theatre' }));
+
+    await screen.findByText('/?q=rock&category=THEATRE', { selector: '[data-testid="url"]' });
+    await waitFor(() => expect(lastRequest(calls).params).toMatchObject({ q: 'rock', category: 'THEATRE', page: '1' }));
+    expect(chips().getByRole('button', { name: 'Theatre' })).toHaveAttribute('aria-pressed', 'true');
+    // The category box in the filter form follows the chip.
+    expect(screen.getByLabelText('Category')).toHaveValue('THEATRE');
+  });
+
+  it('"All" removes the category filter', async () => {
+    mockEvents([eventFixture()]);
+    const { user } = renderEvents('/?category=SPORTS');
+    await screen.findByRole('link', { name: 'Rock Night' });
+    expect(chips().getByRole('button', { name: 'Sports' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(chips().getByRole('button', { name: 'All' }));
+
+    await screen.findByText('/', { selector: '[data-testid="url"]' });
+    expect(chips().getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
   });
 });

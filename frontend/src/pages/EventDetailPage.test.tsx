@@ -192,3 +192,83 @@ describe('EventDetailPage', () => {
     });
   });
 });
+
+describe('EventDetailPage: ticket stepper', () => {
+  it('adds and removes tickets with the buttons, and the total follows', async () => {
+    mockEvent(eventFixture({ id: 'e-1', ticketPrice: 499, seatsAvailable: 5 }));
+    const { user } = renderDetail();
+
+    const tickets = await screen.findByLabelText('Tickets');
+    await user.click(screen.getByRole('button', { name: 'Add a ticket' }));
+    await user.click(screen.getByRole('button', { name: 'Add a ticket' }));
+
+    expect(tickets).toHaveValue(3);
+    expect(screen.getByText('Total: ₹1,497.00')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Remove a ticket' }));
+
+    expect(tickets).toHaveValue(2);
+  });
+
+  it('stops at 1 ticket and at the seats left', async () => {
+    mockEvent(eventFixture({ id: 'e-1', seatsAvailable: 2 }));
+    const { user } = renderDetail();
+
+    const tickets = await screen.findByLabelText('Tickets');
+    expect(screen.getByRole('button', { name: 'Remove a ticket' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Add a ticket' }));
+
+    expect(tickets).toHaveValue(2);
+    expect(screen.getByRole('button', { name: 'Add a ticket' })).toBeDisabled();
+  });
+
+  it('the buttons never submit the booking', async () => {
+    const { calls } = mockEvent(eventFixture({ id: 'e-1' }));
+    const { user } = renderDetail();
+
+    await user.click(await screen.findByRole('button', { name: 'Add a ticket' }));
+
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+  });
+});
+
+describe('EventDetailPage: countdown and image', () => {
+  const HOUR = 60 * 60 * 1000;
+
+  it('counts down to the start', async () => {
+    const startsAt = new Date(Date.now() + (3 * 24 + 5) * HOUR + 10 * 60 * 1000).toISOString();
+    mockEvent(eventFixture({ id: 'e-1', startsAt }));
+
+    renderDetail();
+
+    expect(await screen.findByRole('timer')).toHaveTextContent('Starts in 3 days, 5 hours');
+  });
+
+  it('shows no countdown once the event has started', async () => {
+    mockEvent(eventFixture({ id: 'e-1', startsAt: daysFromNow(-1) }));
+
+    renderDetail();
+
+    await screen.findByText('This event has already started.');
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+  });
+
+  it("shows the event's image", async () => {
+    mockEvent(eventFixture({ id: 'e-1', imageUrl: 'https://images.example.com/rock.jpg' }));
+
+    renderDetail();
+
+    await screen.findByRole('heading', { level: 1, name: 'Rock Night' });
+    expect(screen.getByRole('main').querySelector('img')).toHaveAttribute('src', 'https://images.example.com/rock.jpg');
+  });
+
+  it('draws the category poster when there is no image', async () => {
+    mockEvent(eventFixture({ id: 'e-1', imageUrl: null, category: 'SPORTS' }));
+
+    renderDetail();
+
+    await screen.findByRole('heading', { level: 1, name: 'Rock Night' });
+    expect(screen.getByTestId('event-poster')).toHaveAttribute('data-category', 'SPORTS');
+  });
+});

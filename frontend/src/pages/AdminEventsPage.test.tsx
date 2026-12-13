@@ -339,3 +339,67 @@ describe('AdminEventsPage: past events', () => {
     expect(await screen.findByText('No past events.')).toBeInTheDocument();
   });
 });
+
+describe('AdminEventsPage: event images', () => {
+  const IMAGE = 'https://images.example.com/jazz.jpg';
+
+  async function fillNewEvent(user: ReturnType<typeof renderWithProviders>['user']) {
+    await user.click(await screen.findByRole('button', { name: 'New event' }));
+    await user.type(screen.getByLabelText('Event code'), 'JAZZ-1');
+    await user.type(screen.getByLabelText('Name'), 'Jazz Evening');
+    await user.type(screen.getByLabelText('Venue'), 'Blue Room');
+    await user.selectOptions(screen.getByLabelText('Category'), 'Concert');
+    await user.type(screen.getByLabelText('Starts at'), '2027-03-01T18:30');
+    await user.type(screen.getByLabelText('Ticket price'), '299.5');
+    await user.type(screen.getByLabelText('Seats'), '80');
+  }
+
+  it('sends the image URL when one is given, and previews it', async () => {
+    const { calls } = fakeEventsApi([]);
+    const { user } = renderWithProviders(<AdminEventsPage />);
+    await fillNewEvent(user);
+
+    await user.type(screen.getByLabelText('Image URL (optional)'), IMAGE);
+
+    expect(screen.getByRole('img', { name: 'Image preview' })).toHaveAttribute('src', IMAGE);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    await screen.findByRole('row', { name: /Jazz Evening/ });
+    expect(lastCall(calls, 'POST')?.body).toMatchObject({ imageUrl: IMAGE });
+  });
+
+  it('leaves imageUrl out when the field is empty', async () => {
+    const { calls } = fakeEventsApi([]);
+    const { user } = renderWithProviders(<AdminEventsPage />);
+    await fillNewEvent(user);
+
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await screen.findByRole('row', { name: /Jazz Evening/ });
+    expect(lastCall(calls, 'POST')?.body).not.toHaveProperty('imageUrl');
+  });
+
+  it.each(['http://images.example.com/jazz.jpg', 'not a link'])('rejects %s before sending anything', async (value) => {
+    const { calls } = fakeEventsApi([]);
+    const { user } = renderWithProviders(<AdminEventsPage />);
+    await fillNewEvent(user);
+
+    await user.type(screen.getByLabelText('Image URL (optional)'), value);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    expect(await screen.findByText('Image URL must be an https:// link')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Image preview' })).not.toBeInTheDocument();
+    expect(lastCall(calls, 'POST')).toBeUndefined();
+  });
+
+  it('removes the image when the field is cleared on edit (sends null)', async () => {
+    const { calls } = fakeEventsApi([{ ...rockNight(), imageUrl: IMAGE }]);
+    const { user } = renderWithProviders(<AdminEventsPage />);
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Rock Night' }));
+    expect(screen.getByLabelText('Image URL (optional)')).toHaveValue(IMAGE);
+    await user.clear(screen.getByLabelText('Image URL (optional)'));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(lastCall(calls, 'PATCH')?.body).toMatchObject({ imageUrl: null }));
+  });
+});

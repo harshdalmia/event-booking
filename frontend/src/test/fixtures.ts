@@ -70,6 +70,7 @@ export function eventFixture(
     startsAt: string;
     ticketPrice: number;
     seatsAvailable: number;
+    imageUrl: string | null;
   }> = {},
 ) {
   eventSeq += 1;
@@ -82,6 +83,7 @@ export function eventFixture(
     startsAt: daysFromNow(10),
     ticketPrice: 499,
     seatsAvailable: 40,
+    imageUrl: null as string | null,
     createdAt: daysFromNow(-30),
     updatedAt: daysFromNow(-30),
     ...overrides,
