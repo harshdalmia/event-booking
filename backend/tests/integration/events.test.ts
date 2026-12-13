@@ -412,3 +412,70 @@ describe('GET /api/events/search', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('GET /api/events?period=past (admin only)', () => {
+  function listPast(token: string | undefined, query: Record<string, string | number> = {}) {
+    const req = request(app).get('/api/events').query({ period: 'past', ...query });
+    return token ? req.set('Authorization', `Bearer ${token}`) : req;
+  }
+
+  beforeEach(async () => {
+    // Created as future events, then moved into the past (the API won't create past events).
+    const fixtures = [
+      { eventCode: 'LONG-AGO', category: 'CONCERT', daysAgo: 30 },
+      { eventCode: 'RECENT', category: 'SPORTS', daysAgo: 1 },
+      { eventCode: 'LAST-WEEK', category: 'CONCERT', daysAgo: 7 },
+    ];
+    for (const { daysAgo, ...rest } of fixtures) {
+      await createEvent(eventPayload({ ...rest, startsAt: daysFromNow(5) }));
+      await prisma.event.update({
+        where: { eventCode: rest.eventCode },
+        data: { startsAt: new Date(daysFromNow(-daysAgo)) },
+      });
+    }
+    await createEvent(eventPayload({ eventCode: 'UPCOMING', startsAt: daysFromNow(3) }));
+  });
+
+  it('lists only past events, most recent first', async () => {
+    const res = await listPast(adminToken);
+
+    expect(res.status).toBe(200);
+    expect(codesOf(res)).toEqual(['RECENT', 'LAST-WEEK', 'LONG-AGO']);
+    expect(res.body.pagination.total).toBe(3);
+  });
+
+  it('still applies filters and pagination', async () => {
+    const res = await listPast(adminToken, { category: 'CONCERT', pageSize: 1 });
+
+    expect(codesOf(res)).toEqual(['LAST-WEEK']);
+    expect(res.body.pagination).toEqual({ page: 1, pageSize: 1, total: 2, totalPages: 2 });
+  });
+
+  it('keeps the default list to upcoming events, also when asked explicitly', async () => {
+    const byDefault = await listEvents();
+    const explicit = await listEvents({ period: 'upcoming' });
+
+    expect(codesOf(byDefault)).toEqual(['UPCOMING']);
+    expect(codesOf(explicit)).toEqual(['UPCOMING']);
+  });
+
+  it('returns 401 without a token', async () => {
+    const res = await listPast(undefined);
+
+    expect(res.status).toBe(401);
+  });
+
+  it('returns 403 for a regular user', async () => {
+    const { token } = await loginAs('USER');
+
+    const res = await listPast(token);
+
+    expect(res.status).toBe(403);
+  });
+
+  it('returns 400 for an unknown period', async () => {
+    const res = await listEvents({ period: 'someday' });
+
+    expect(res.status).toBe(400);
+  });
+});
