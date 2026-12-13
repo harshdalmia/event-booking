@@ -50,3 +50,8 @@ export async function listEvents(filters: EventFilters): Promise<{ events: Event
   const path = q ? '/events/search' : '/events';
   return apiFetch(`${path}?${params}`);
 }
+
+export async function getEvent(id: string): Promise<Event> {
+  const { event } = await apiFetch<{ event: Event }>(`/events/${encodeURIComponent(id)}`);
+  return event;
+}

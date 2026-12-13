@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { Link, useSearchParams } from 'react-router';
 import type { Event, EventFilters, Pagination as PaginationInfo } from '../api/events';
 import { useEvents } from '../hooks/useEvents';
-import { CATEGORIES, categoryLabel, formatDateTime, formatPrice } from '../lib/format';
+import { CATEGORIES, categoryLabel, formatDateTime, formatPrice, formatSeatsLeft } from '../lib/format';
 
 const PAGE_SIZE = 12;
 
@@ -198,11 +198,6 @@ function Field({
   );
 }
 
-function seatsText(seats: number): string {
-  if (seats === 0) return 'Sold out';
-  return `${seats} seat${seats === 1 ? '' : 's'} left`;
-}
-
 function EventCard({ event }: { event: Event }) {
   const soldOut = event.seatsAvailable === 0;
 
@@ -222,7 +217,7 @@ function EventCard({ event }: { event: Event }) {
       <p className="text-sm text-gray-600">{event.venue}</p>
       <div className="mt-auto flex items-center justify-between pt-4 text-sm">
         <span className="font-semibold">{event.ticketPrice === 0 ? 'Free' : formatPrice(event.ticketPrice)}</span>
-        <span className={soldOut ? 'font-medium text-red-600' : 'text-gray-600'}>{seatsText(event.seatsAvailable)}</span>
+        <span className={soldOut ? 'font-medium text-red-600' : 'text-gray-600'}>{formatSeatsLeft(event.seatsAvailable)}</span>
       </div>
     </li>
   );

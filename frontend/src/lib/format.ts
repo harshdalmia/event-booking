@@ -25,3 +25,9 @@ export const CATEGORIES = Object.keys(CATEGORY_LABELS) as CategoryValue[];
 export function categoryLabel(category: CategoryValue): string {
   return CATEGORY_LABELS[category];
 }
+
+/** 0 → "Sold out", 1 → "1 seat left", 40 → "40 seats left" */
+export function formatSeatsLeft(seats: number): string {
+  if (seats === 0) return 'Sold out';
+  return `${seats} seat${seats === 1 ? '' : 's'} left`;
+}

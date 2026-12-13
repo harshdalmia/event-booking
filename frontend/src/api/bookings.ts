@@ -35,3 +35,8 @@ export async function cancelBooking(id: string): Promise<Booking> {
   const { booking } = await apiFetch<{ booking: Booking }>(`/bookings/${id}/cancel`, { method: 'PATCH' });
   return booking;
 }
+
+export async function createBooking(input: { eventId: string; tickets: number }): Promise<Booking> {
+  const { booking } = await apiFetch<{ booking: Booking }>('/bookings', { method: 'POST', body: input });
+  return booking;
+}

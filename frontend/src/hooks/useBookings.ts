@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { cancelBooking, getMyBookings } from '../api/bookings';
+import { cancelBooking, createBooking, getMyBookings } from '../api/bookings';
 
 export const bookingKeys = {
   all: ['bookings'] as const,
@@ -19,6 +19,18 @@ export function useCancelBooking() {
       void queryClient.invalidateQueries({ queryKey: bookingKeys.all });
       // Cancelling frees seats, so any cached event data is out of date too.
       void queryClient.invalidateQueries({ queryKey: ['events'] });
+    },
+  });
+}
+
+export function useCreateBooking() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createBooking,
+    onSuccess: () => {
+      // Seats changed: reload event data (list and detail) and the user's bookings.
+      void queryClient.invalidateQueries({ queryKey: ['events'] });
+      void queryClient.invalidateQueries({ queryKey: bookingKeys.all });
     },
   });
 }
