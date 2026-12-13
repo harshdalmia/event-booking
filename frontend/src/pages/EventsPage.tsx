@@ -3,7 +3,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useSearchParams } from 'react-router';
-import type { Event, EventFilters, Pagination as PaginationInfo } from '../api/events';
+import type { Event, EventFilters } from '../api/events';
+import { Pagination } from '../components/Pagination';
 import { useEvents } from '../hooks/useEvents';
 import { CATEGORIES, categoryLabel, formatDateTime, formatPrice, formatSeatsLeft } from '../lib/format';
 
@@ -220,38 +221,5 @@ function EventCard({ event }: { event: Event }) {
         <span className={soldOut ? 'font-medium text-red-600' : 'text-gray-600'}>{formatSeatsLeft(event.seatsAvailable)}</span>
       </div>
     </li>
-  );
-}
-
-function Pagination({
-  pagination,
-  onPageChange,
-}: {
-  pagination: PaginationInfo;
-  onPageChange: (page: number) => void;
-}) {
-  const { page, totalPages } = pagination;
-  if (totalPages <= 1) return null;
-
-  return (
-    <nav aria-label="Pagination" className="mt-6 flex items-center justify-center gap-4">
-      <button
-        onClick={() => onPageChange(page - 1)}
-        disabled={page <= 1}
-        className="rounded border px-3 py-1 disabled:opacity-40"
-      >
-        Previous
-      </button>
-      <span className="text-sm">
-        Page {page} of {totalPages}
-      </span>
-      <button
-        onClick={() => onPageChange(page + 1)}
-        disabled={page >= totalPages}
-        className="rounded border px-3 py-1 disabled:opacity-40"
-      >
-        Next
-      </button>
-    </nav>
   );
 }

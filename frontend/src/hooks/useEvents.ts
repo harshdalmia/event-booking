@@ -1,5 +1,14 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { getEvent, listEvents, type EventFilters } from '../api/events';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  addSeats,
+  createEvent,
+  deleteEvent,
+  getEvent,
+  listEvents,
+  updateEvent,
+  type EventFilters,
+  type EventUpdate,
+} from '../api/events';
 
 export const eventKeys = {
   all: ['events'] as const,
@@ -21,4 +30,29 @@ export function useEvent(id: string) {
     queryKey: eventKeys.detail(id),
     queryFn: () => getEvent(id),
   });
+}
+
+/** Admin changes: afterwards every cached list and detail is reloaded. */
+function useEventMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: eventKeys.all }),
+  });
+}
+
+export function useCreateEvent() {
+  return useEventMutation(createEvent);
+}
+
+export function useUpdateEvent() {
+  return useEventMutation(({ id, input }: { id: string; input: EventUpdate }) => updateEvent(id, input));
+}
+
+export function useDeleteEvent() {
+  return useEventMutation(deleteEvent);
+}
+
+export function useAddSeats() {
+  return useEventMutation(({ id, seats }: { id: string; seats: number }) => addSeats(id, seats));
 }

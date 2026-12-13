@@ -40,3 +40,25 @@ export async function createBooking(input: { eventId: string; tickets: number })
   const { booking } = await apiFetch<{ booking: Booking }>('/bookings', { method: 'POST', body: input });
   return booking;
 }
+
+export interface AdminBooking extends BookingWithEvent {
+  user: { id: string; name: string; email: string };
+}
+
+export interface BookingFilters {
+  status?: BookingStatus | '';
+  page?: number;
+  pageSize?: number;
+}
+
+/** Admin only: every user's bookings. */
+export async function listAllBookings({ status, page = 1, pageSize = 20 }: BookingFilters) {
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
+  return apiFetch<{
+    bookings: AdminBooking[];
+    pagination: { page: number; pageSize: number; total: number; totalPages: number };
+  }>(`/bookings?${params}`);
+}

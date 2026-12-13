@@ -55,3 +55,42 @@ export async function getEvent(id: string): Promise<Event> {
   const { event } = await apiFetch<{ event: Event }>(`/events/${encodeURIComponent(id)}`);
   return event;
 }
+
+/** Body for creating an event. Edits send the same fields minus seatsAvailable. */
+export interface EventInput {
+  eventCode: string;
+  name: string;
+  venue: string;
+  category: Category;
+  /** ISO date-time */
+  startsAt: string;
+  ticketPrice: number;
+  seatsAvailable: number;
+}
+
+export type EventUpdate = Partial<Omit<EventInput, 'seatsAvailable'>>;
+
+export async function createEvent(input: EventInput): Promise<Event> {
+  const { event } = await apiFetch<{ event: Event }>('/events', { method: 'POST', body: input });
+  return event;
+}
+
+export async function updateEvent(id: string, input: EventUpdate): Promise<Event> {
+  const { event } = await apiFetch<{ event: Event }>(`/events/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: input,
+  });
+  return event;
+}
+
+export async function deleteEvent(id: string): Promise<void> {
+  await apiFetch<void>(`/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function addSeats(id: string, seats: number): Promise<Event> {
+  const { event } = await apiFetch<{ event: Event }>(`/events/${encodeURIComponent(id)}/seats`, {
+    method: 'POST',
+    body: { seats },
+  });
+  return event;
+}

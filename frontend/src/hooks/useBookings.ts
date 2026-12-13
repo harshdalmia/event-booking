@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { cancelBooking, createBooking, getMyBookings } from '../api/bookings';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { cancelBooking, createBooking, getMyBookings, listAllBookings, type BookingFilters } from '../api/bookings';
 
 export const bookingKeys = {
   all: ['bookings'] as const,
   mine: () => [...bookingKeys.all, 'me'] as const,
+  admin: (filters: BookingFilters) => [...bookingKeys.all, 'admin', filters] as const,
 };
 
 export function useMyBookings() {
@@ -32,5 +33,13 @@ export function useCreateBooking() {
       void queryClient.invalidateQueries({ queryKey: ['events'] });
       void queryClient.invalidateQueries({ queryKey: bookingKeys.all });
     },
+  });
+}
+
+export function useAllBookings(filters: BookingFilters) {
+  return useQuery({
+    queryKey: bookingKeys.admin(filters),
+    queryFn: () => listAllBookings(filters),
+    placeholderData: keepPreviousData,
   });
 }
