@@ -51,3 +51,17 @@ describe('parseEnv: email settings', () => {
     expect(env.SMTP_HOST).toBeUndefined();
   });
 });
+
+describe('parseEnv: APP_TIMEZONE', () => {
+  it('defaults to India time', () => {
+    expect(parseEnv(REQUIRED).APP_TIMEZONE).toBe('Asia/Kolkata');
+  });
+
+  it('accepts any IANA time zone', () => {
+    expect(parseEnv({ ...REQUIRED, APP_TIMEZONE: 'Europe/London' }).APP_TIMEZONE).toBe('Europe/London');
+  });
+
+  it('rejects an unknown time zone', () => {
+    expect(() => parseEnv({ ...REQUIRED, APP_TIMEZONE: 'Mars/Olympus' })).toThrow(/APP_TIMEZONE/);
+  });
+});

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { Event, Prisma } from '@prisma/client';
 import { app } from '../../src/app';
+import { mailer } from '../../src/services/mailer';
 import { prisma, resetDb } from '../helpers/db';
 import { loginAs } from '../helpers/auth';
 
@@ -155,6 +156,74 @@ describe('POST /api/bookings', () => {
     expect(await prisma.booking.count({ where: { status: 'CONFIRMED' } })).toBe(1);
   });
 });
+
+describe('POST /api/bookings: confirmation email', () => {
+  let confirmSpy: jest.SpiedFunction<typeof mailer.sendBookingConfirmation>;
+  let errorSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    confirmSpy = jest.spyOn(mailer, 'sendBookingConfirmation').mockResolvedValue();
+    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    confirmSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  it('emails the booking details to the user who booked', async () => {
+    const event = await createEventRecord({ name: 'Jazz Evening', venue: 'Blue Room', ticketPrice: 49.99 });
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+
+    const res = await book(userToken, { eventId: event.id, tickets: 3 });
+
+    expect(res.status).toBe(201);
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(confirmSpy).toHaveBeenCalledWith(user.email, {
+      name: user.name,
+      bookingId: res.body.booking.id,
+      eventName: 'Jazz Evening',
+      venue: 'Blue Room',
+      startsAt: event.startsAt,
+      tickets: 3,
+      totalPrice: 149.97,
+      manageUrl: 'http://localhost:5173/bookings',
+    });
+  });
+
+  it.each([
+    ['there are not enough seats', { seatsAvailable: 1 }],
+    ['the event has already started', { startsAt: daysFromNow(-1) }],
+  ])('sends nothing when the booking fails because %s', async (_label, overrides) => {
+    const event = await createEventRecord(overrides);
+
+    const res = await book(userToken, { eventId: event.id, tickets: 2 });
+
+    expect(res.status).toBe(400);
+    expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it('still books (201) when the email cannot be sent, and logs the failure', async () => {
+    confirmSpy.mockRejectedValue(new Error('SMTP connection refused'));
+    const event = await createEventRecord({ seatsAvailable: 10 });
+
+    const res = await book(userToken, { eventId: event.id, tickets: 2 });
+
+    expect(res.status).toBe(201);
+    expect(await seatsLeft(event.id)).toBe(8);
+    await waitUntil(() => errorSpy.mock.calls.length > 0);
+    expect(errorSpy).toHaveBeenCalled();
+  });
+});
+
+/** The email is sent after the response, so its failure is logged a moment later. */
+async function waitUntil(condition: () => boolean, timeoutMs = 1000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('waitUntil timed out');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
 
 describe('GET /api/bookings/me', () => {
   it("returns only the caller's bookings", async () => {
