@@ -1,4 +1,10 @@
-import { createMailer, mailConfigFromEnv, type BookingConfirmation, type MailConfig } from '../../src/services/mailer';
+import {
+  brevoTransport,
+  createMailer,
+  mailConfigFromEnv,
+  type BookingConfirmation,
+  type MailConfig,
+} from '../../src/services/mailer';
 
 const TO = 'user@example.com';
 const RESET_URL = 'http://localhost:5173/reset-password?token=' + 'a'.repeat(64);
@@ -294,5 +300,113 @@ describe('sendBookingConfirmation', () => {
 
       expect(consoleOutput()).toBe('');
     });
+  });
+});
+
+describe('brevoTransport (email over HTTPS, for hosts that block SMTP)', () => {
+  const MESSAGE = {
+    from: 'EventBooking <me@gmail.com>',
+    to: TO,
+    subject: 'Hello',
+    text: 'plain body',
+    html: '<p>html body</p>',
+  };
+
+  function fakeFetch(status = 201, body: unknown = { messageId: '<id@brevo>' }) {
+    return jest.fn().mockResolvedValue(
+      new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),
+    );
+  }
+
+  it("posts the message to Brevo's transactional email API", async () => {
+    const fetch = fakeFetch();
+
+    await brevoTransport('xkeysib-secret', fetch).sendMail(MESSAGE);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({
+      'api-key': 'xkeysib-secret',
+      'content-type': 'application/json',
+      accept: 'application/json',
+    });
+    expect(JSON.parse(init.body)).toEqual({
+      sender: { name: 'EventBooking', email: 'me@gmail.com' },
+      to: [{ email: TO }],
+      subject: 'Hello',
+      textContent: 'plain body',
+      htmlContent: '<p>html body</p>',
+    });
+  });
+
+  it.each([
+    ['a bare address', 'me@gmail.com', { email: 'me@gmail.com' }],
+    ['a quoted name', '"Event Booking" <me@gmail.com>', { name: 'Event Booking', email: 'me@gmail.com' }],
+  ])('reads the sender from %s', async (_label, from, sender) => {
+    const fetch = fakeFetch();
+
+    await brevoTransport('key', fetch).sendMail({ ...MESSAGE, from });
+
+    expect(JSON.parse(fetch.mock.calls[0][1].body).sender).toEqual(sender);
+  });
+
+  it("rejects with Brevo's status and message when sending fails, without the API key", async () => {
+    const fetch = fakeFetch(401, { code: 'unauthorized', message: 'Key not found' });
+
+    const error = await brevoTransport('xkeysib-secret', fetch).sendMail(MESSAGE).catch((err: Error) => err);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain('401');
+    expect((error as Error).message).toContain('Key not found');
+    expect((error as Error).message).not.toContain('xkeysib-secret');
+  });
+});
+
+describe('createMailer with Brevo configured', () => {
+  let fetchSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 201 }));
+  });
+
+  afterEach(() => {
+    fetchSpy.mockRestore();
+  });
+
+  it('sends through the Brevo API and never opens an SMTP connection', async () => {
+    const { mailer, createTransport } = setup({
+      smtp: undefined,
+      brevo: { apiKey: 'xkeysib-secret', from: 'EventBooking <me@gmail.com>' },
+    });
+
+    await mailer.sendPasswordReset(TO, RESET_URL);
+
+    expect(createTransport).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(body.to).toEqual([{ email: TO }]);
+    expect(body.subject).toBe('Reset your EventBooking password');
+    expect(body.textContent).toContain(RESET_URL);
+    expect(consoleOutput()).not.toContain(RESET_URL);
+  });
+});
+
+describe('mailConfigFromEnv with Brevo', () => {
+  it('builds the Brevo settings when BREVO_API_KEY is set', () => {
+    const config = mailConfigFromEnv({
+      NODE_ENV: 'production',
+      PASSWORD_RESET_TTL_MINUTES: 30,
+      BREVO_API_KEY: 'xkeysib-secret',
+      MAIL_FROM: 'EventBooking <me@gmail.com>',
+    });
+
+    expect(config.brevo).toEqual({ apiKey: 'xkeysib-secret', from: 'EventBooking <me@gmail.com>' });
+    expect(config.smtp).toBeUndefined();
+  });
+
+  it('has no Brevo settings without BREVO_API_KEY', () => {
+    expect(mailConfigFromEnv({ NODE_ENV: 'production', PASSWORD_RESET_TTL_MINUTES: 30 }).brevo).toBeUndefined();
   });
 });

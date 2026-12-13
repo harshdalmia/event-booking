@@ -65,3 +65,56 @@ describe('parseEnv: APP_TIMEZONE', () => {
     expect(() => parseEnv({ ...REQUIRED, APP_TIMEZONE: 'Mars/Olympus' })).toThrow(/APP_TIMEZONE/);
   });
 });
+
+describe('parseEnv: production safety', () => {
+  const STRONG_SECRET = 'x'.repeat(32);
+
+  it.each(['change-me', 'x'.repeat(31)])('rejects a JWT_SECRET shorter than 32 characters in production (%s)', (secret) => {
+    expect(() => parseEnv({ ...REQUIRED, NODE_ENV: 'production', JWT_SECRET: secret })).toThrow(/JWT_SECRET/);
+  });
+
+  it('accepts a 32-character JWT_SECRET in production', () => {
+    expect(() => parseEnv({ ...REQUIRED, NODE_ENV: 'production', JWT_SECRET: STRONG_SECRET })).not.toThrow();
+  });
+
+  it('allows a short JWT_SECRET outside production', () => {
+    expect(() => parseEnv({ ...REQUIRED, NODE_ENV: 'development', JWT_SECRET: 'dev' })).not.toThrow();
+  });
+});
+
+describe('parseEnv: STATIC_DIR', () => {
+  it('is off by default', () => {
+    expect(parseEnv(REQUIRED).STATIC_DIR).toBeUndefined();
+  });
+
+  it('is read when set, and empty counts as not set', () => {
+    expect(parseEnv({ ...REQUIRED, STATIC_DIR: '../frontend/dist' }).STATIC_DIR).toBe('../frontend/dist');
+    expect(parseEnv({ ...REQUIRED, STATIC_DIR: '' }).STATIC_DIR).toBeUndefined();
+  });
+});
+
+describe('parseEnv: Brevo email API', () => {
+  const BREVO = { BREVO_API_KEY: 'xkeysib-123', MAIL_FROM: 'EventBooking <me@gmail.com>' };
+
+  it('accepts an API key with a sender', () => {
+    expect(parseEnv({ ...REQUIRED, ...BREVO }).BREVO_API_KEY).toBe('xkeysib-123');
+  });
+
+  it('requires MAIL_FROM when BREVO_API_KEY is set', () => {
+    expect(() => parseEnv({ ...REQUIRED, BREVO_API_KEY: 'xkeysib-123' })).toThrow(/MAIL_FROM/);
+  });
+
+  it('rejects SMTP and Brevo set together, so it is clear which one sends', () => {
+    expect(() => parseEnv({ ...REQUIRED, ...BREVO, SMTP_HOST: 'smtp.gmail.com' })).toThrow(/either SMTP_HOST or BREVO_API_KEY/);
+  });
+});
+
+describe('parseEnv: MAIL_FROM format', () => {
+  it.each(['me@gmail.com', 'EventBooking <me@gmail.com>', '"Event Booking" <me@gmail.com>'])('accepts %s', (from) => {
+    expect(() => parseEnv({ ...REQUIRED, ...SMTP, MAIL_FROM: from })).not.toThrow();
+  });
+
+  it.each(['EventBooking', 'EventBooking <not-an-email>', 'me@'])('rejects %s', (from) => {
+    expect(() => parseEnv({ ...REQUIRED, ...SMTP, MAIL_FROM: from })).toThrow(/MAIL_FROM/);
+  });
+});
