@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { AdminEventsPage } from './AdminEventsPage';
 import { mockApi, pending, type MockRequest, type MockResponse } from '../test/mockApi';
 import { renderWithProviders } from '../test/utils';
-import { eventFixture, pageOf } from '../test/fixtures';
+import { daysFromNow, eventFixture, pageOf } from '../test/fixtures';
 
 type EventDto = ReturnType<typeof eventFixture>;
 
@@ -45,6 +45,12 @@ function row(name: string) {
   return screen.getByRole('row', { name: new RegExp(name) });
 }
 
+/** The text in the "Seats" column of an event's row, found by its header, not by searching the row. */
+function seatsIn(rowName: string): string | null {
+  const column = screen.getAllByRole('columnheader').findIndex((h) => h.textContent === 'Seats');
+  return within(row(rowName)).getAllByRole('cell')[column].textContent;
+}
+
 function lastCall(calls: MockRequest[], method: string) {
   return calls.filter((c) => c.method === method).at(-1);
 }
@@ -76,7 +82,7 @@ describe('AdminEventsPage', () => {
       expect(rockRow).toHaveTextContent('ROCK-1');
       expect(rockRow).toHaveTextContent('Arena Hall');
       expect(rockRow).toHaveTextContent('₹499.00');
-      expect(rockRow).toHaveTextContent('40');
+      expect(seatsIn('Rock Night')).toBe('40');
       expect(calls[0].path).toBe('/api/events?page=1&pageSize=20');
     });
 
@@ -256,7 +262,7 @@ describe('AdminEventsPage', () => {
       await user.type(screen.getByLabelText('Seats to add'), '5');
       await user.click(screen.getByRole('button', { name: 'Add' }));
 
-      expect(await screen.findByRole('row', { name: /Rock Night/ })).toHaveTextContent('45');
+      await waitFor(() => expect(seatsIn('Rock Night')).toBe('45'));
       expect(lastCall(calls, 'POST')?.body).toEqual({ seats: 5 });
     });
 
@@ -271,5 +277,65 @@ describe('AdminEventsPage', () => {
       expect(await screen.findByText('Enter a whole number of 1 or more')).toBeInTheDocument();
       expect(lastCall(calls, 'POST')).toBeUndefined();
     });
+  });
+});
+
+describe('AdminEventsPage: past events', () => {
+  function mockUpcomingAndPast(past: EventDto[]) {
+    const upcoming = [rockNight()];
+    return mockApi({
+      'GET /api/events': (req) => {
+        const isPast = new URL(req.path, 'http://localhost').searchParams.get('period') === 'past';
+        const events = isPast ? past : upcoming;
+        return { status: 200, body: { events, pagination: pageOf(events, 1, 20) } };
+      },
+    });
+  }
+
+  it('shows upcoming events by default, with the toggle on "Upcoming"', async () => {
+    mockUpcomingAndPast([]);
+
+    renderWithProviders(<AdminEventsPage />);
+
+    expect(await screen.findByRole('row', { name: /Rock Night/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upcoming' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Past' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('switches to past events, asking for period=past from page 1', async () => {
+    const { calls } = mockUpcomingAndPast([
+      eventFixture({ id: 'p-1', name: 'Old Jazz Evening', startsAt: daysFromNow(-3) }),
+    ]);
+    const { user } = renderWithProviders(<AdminEventsPage />);
+    await screen.findByRole('row', { name: /Rock Night/ });
+
+    await user.click(screen.getByRole('button', { name: 'Past' }));
+
+    expect(await screen.findByRole('row', { name: /Old Jazz Evening/ })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /Rock Night/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Past' })).toHaveAttribute('aria-pressed', 'true');
+    expect(calls.at(-1)?.path).toBe('/api/events?period=past&page=1&pageSize=20');
+  });
+
+  it('does not offer adding seats to a past event', async () => {
+    mockUpcomingAndPast([eventFixture({ id: 'p-1', name: 'Old Jazz Evening', startsAt: daysFromNow(-3) })]);
+    const { user } = renderWithProviders(<AdminEventsPage />);
+    await screen.findByRole('row', { name: /Rock Night/ });
+
+    await user.click(screen.getByRole('button', { name: 'Past' }));
+    const pastRow = await screen.findByRole('row', { name: /Old Jazz Evening/ });
+
+    expect(within(pastRow).getByRole('button', { name: 'Edit Old Jazz Evening' })).toBeInTheDocument();
+    expect(within(pastRow).queryByRole('button', { name: /add seats/i })).not.toBeInTheDocument();
+  });
+
+  it('says when there are no past events', async () => {
+    mockUpcomingAndPast([]);
+    const { user } = renderWithProviders(<AdminEventsPage />);
+    await screen.findByRole('row', { name: /Rock Night/ });
+
+    await user.click(screen.getByRole('button', { name: 'Past' }));
+
+    expect(await screen.findByText('No past events.')).toBeInTheDocument();
   });
 });
