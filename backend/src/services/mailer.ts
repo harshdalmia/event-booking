@@ -57,6 +57,8 @@ export interface BookingConfirmation {
   venue: string;
   startsAt: Date;
   tickets: number;
+  /** The ticket tier, e.g. "VIP" or "General". */
+  tierName: string;
   /** Rupees. */
   totalPrice: number;
   /** Where the user can see or cancel their bookings. */
@@ -220,7 +222,7 @@ function bookingConfirmationEmail(booking: BookingConfirmation, timeZone: string
     ['Event', booking.eventName],
     ['Venue', booking.venue],
     ['When', when],
-    ['Tickets', ticketCount(booking.tickets)],
+    ['Tickets', `${ticketCount(booking.tickets)} · ${booking.tierName}`],
     ['Total', total],
     ['Booking ID', booking.bookingId],
   ];

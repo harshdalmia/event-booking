@@ -5,8 +5,28 @@
     "venue": "Riverside Amphitheatre, Mumbai",
     "category": "CONCERT",
     "startsAt": "2027-01-23T19:00:00+05:30",
-    "ticketPrice": 1200,
-    "seatsAvailable": 300
+    "description": "A slow-burning evening of standards and new compositions as the sun goes down over the river. Two sets from a seven-piece band, with a short interval for food and drinks.",
+    "imageUrl": "https://images.unsplash.com/photo-1415201364774-f6f0bb35f28f?auto=format&fit=crop&w=1600&h=1000&q=80",
+    "tiers": [
+      {
+        "name": "Lawn",
+        "price": 1200,
+        "seatsAvailable": 200,
+        "description": "Open lawn seating. Mats welcome."
+      },
+      {
+        "name": "Seated",
+        "price": 2200,
+        "seatsAvailable": 80,
+        "description": "Reserved chairs close to the stage."
+      },
+      {
+        "name": "Patron",
+        "price": 4500,
+        "seatsAvailable": 20,
+        "description": "Front tables with a welcome drink."
+      }
+    ]
   },
   {
     "eventCode": "INDIE-NIGHTS-BLR",
@@ -14,6 +34,8 @@
     "venue": "The Courtyard, Bengaluru",
     "category": "CONCERT",
     "startsAt": "2027-02-06T20:00:00+05:30",
+    "description": "Three of the city's loudest new bands on one bill. Standing room only, doors at 7 pm.",
+    "imageUrl": "https://images.unsplash.com/photo-1501612780327-45045538702b?auto=format&fit=crop&w=1600&h=1000&q=80",
     "ticketPrice": 899,
     "seatsAvailable": 250
   },
@@ -23,8 +45,21 @@
     "venue": "Heritage Music Hall, Kolkata",
     "category": "CONCERT",
     "startsAt": "2027-03-13T18:30:00+05:30",
-    "ticketPrice": 650,
-    "seatsAvailable": 180
+    "description": "Evening ragas on sitar and sarod, accompanied by tabla. The artists introduce each piece before they play.",
+    "imageUrl": "https://images.unsplash.com/photo-1782407439539-b86498ab28c4?auto=format&fit=crop&w=1600&h=1000&q=80",
+    "tiers": [
+      {
+        "name": "Balcony",
+        "price": 650,
+        "seatsAvailable": 120
+      },
+      {
+        "name": "Stalls",
+        "price": 1200,
+        "seatsAvailable": 60,
+        "description": "Ground floor, best for the sound."
+      }
+    ]
   },
   {
     "eventCode": "DEVSUMMIT-2027",
@@ -32,8 +67,28 @@
     "venue": "Convention Centre, Hyderabad",
     "category": "CONFERENCE",
     "startsAt": "2027-02-18T09:30:00+05:30",
-    "ticketPrice": 2499,
-    "seatsAvailable": 500
+    "description": "A full day of talks on web platforms, databases and running software in production, followed by an evening expo and meet-ups.",
+    "imageUrl": "https://images.unsplash.com/photo-1587825140708-dfaf72ae4b04?auto=format&fit=crop&w=1600&h=1000&q=80",
+    "tiers": [
+      {
+        "name": "Basic",
+        "price": 2499,
+        "seatsAvailable": 400,
+        "description": "All talks and the expo."
+      },
+      {
+        "name": "Advanced",
+        "price": 4999,
+        "seatsAvailable": 90,
+        "description": "Adds hands-on workshops and session recordings."
+      },
+      {
+        "name": "VIP",
+        "price": 9999,
+        "seatsAvailable": 10,
+        "description": "Adds front-row seats and the speakers' dinner."
+      }
+    ]
   },
   {
     "eventCode": "STARTUP-FORUM-27",
@@ -41,6 +96,8 @@
     "venue": "Tech Park Auditorium, Pune",
     "category": "CONFERENCE",
     "startsAt": "2027-03-04T10:00:00+05:30",
+    "description": "Founders and early employees talk honestly about hiring, fundraising and the mistakes they would not repeat. Panels in the morning, open Q&A after lunch.",
+    "imageUrl": "https://images.unsplash.com/photo-1582192730841-2a682d7375f9?auto=format&fit=crop&w=1600&h=1000&q=80",
     "ticketPrice": 1499,
     "seatsAvailable": 220
   },
@@ -50,8 +107,26 @@
     "venue": "Marine Drive Start Line, Mumbai",
     "category": "SPORTS",
     "startsAt": "2027-01-31T05:30:00+05:30",
-    "ticketPrice": 750,
-    "seatsAvailable": 2000
+    "description": "Run along the sea front before the city wakes up. Every finisher gets a medal and timing chip results.",
+    "imageUrl": "https://images.unsplash.com/photo-1745790289741-12a211a8325d?auto=format&fit=crop&w=1600&h=1000&q=80",
+    "tiers": [
+      {
+        "name": "5K",
+        "price": 750,
+        "seatsAvailable": 1000
+      },
+      {
+        "name": "10K",
+        "price": 1100,
+        "seatsAvailable": 700
+      },
+      {
+        "name": "Half marathon",
+        "price": 1600,
+        "seatsAvailable": 300,
+        "description": "21.1 km, includes a finisher's T-shirt."
+      }
+    ]
   },
   {
     "eventCode": "T20-FINAL-27",
@@ -59,8 +134,27 @@
     "venue": "Green Park Stadium, Delhi",
     "category": "SPORTS",
     "startsAt": "2027-02-27T15:00:00+05:30",
-    "ticketPrice": 400,
-    "seatsAvailable": 5000
+    "description": "The two best clubs of the season meet under the lights for the trophy.",
+    "imageUrl": "https://images.unsplash.com/photo-1774600551165-547a9cc22264?auto=format&fit=crop&w=1600&h=1000&q=80",
+    "tiers": [
+      {
+        "name": "North Stand",
+        "price": 400,
+        "seatsAvailable": 3000
+      },
+      {
+        "name": "Pavilion",
+        "price": 1500,
+        "seatsAvailable": 1500,
+        "description": "Covered seats behind the bowler's arm."
+      },
+      {
+        "name": "Hospitality box",
+        "price": 6000,
+        "seatsAvailable": 500,
+        "description": "Box seats with food and drinks."
+      }
+    ]
   },
   {
     "eventCode": "HAMLET-REIMAGINED",
@@ -68,6 +162,8 @@
     "venue": "Prithvi Stage, Mumbai",
     "category": "THEATRE",
     "startsAt": "2027-01-16T19:30:00+05:30",
+    "description": "Shakespeare's tragedy moved to a present-day family business, performed in English and Hindi. Running time about 2 hours 30 minutes with one interval.",
+    "imageUrl": "https://images.unsplash.com/photo-1741681001273-db60e15e623d?auto=format&fit=crop&w=1600&h=1000&q=80",
     "ticketPrice": 600,
     "seatsAvailable": 150
   },
@@ -77,8 +173,21 @@
     "venue": "Ranga Shankara, Bengaluru",
     "category": "THEATRE",
     "startsAt": "2027-03-20T19:00:00+05:30",
-    "ticketPrice": 500,
-    "seatsAvailable": 120
+    "description": "Two sets of twins, one city and a great deal of mistaken identity, played fast and loud by a young ensemble.",
+    "imageUrl": "https://images.unsplash.com/photo-1740867650660-e1a0a677e666?auto=format&fit=crop&w=1600&h=1000&q=80",
+    "tiers": [
+      {
+        "name": "Rear",
+        "price": 500,
+        "seatsAvailable": 80
+      },
+      {
+        "name": "Front",
+        "price": 800,
+        "seatsAvailable": 40,
+        "description": "First six rows."
+      }
+    ]
   },
   {
     "eventCode": "FOLK-TALES-27",
@@ -86,6 +195,8 @@
     "venue": "Kamani Auditorium, Delhi",
     "category": "THEATRE",
     "startsAt": "2027-04-10T18:00:00+05:30",
+    "description": "Stories from across India told through song, drums and dance. Suitable for all ages.",
+    "imageUrl": "https://images.unsplash.com/photo-1759738102510-ec524f666274?auto=format&fit=crop&w=1600&h=1000&q=80",
     "ticketPrice": 800,
     "seatsAvailable": 200
   }

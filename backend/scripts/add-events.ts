@@ -5,7 +5,9 @@
  *     npm run events:add -- scripts/events.sample.json
  *
  * The whole file is checked before anything is sent. Events whose eventCode already
- * exists are skipped, so the same file can be run again safely.
+ * exists are skipped, so the same file can be run again safely. With --update they get
+ * the file's details instead (name, venue, category, date, image, description); their
+ * prices, seats and tiers are never touched, as bookings depend on them.
  * .env is deliberately not loaded: the target and the account must be given explicitly.
  */
 import { readFileSync } from 'node:fs';
@@ -15,7 +17,7 @@ import { createEventSchema } from '../src/modules/events/events.schemas';
 export type EventInput = z.input<typeof createEventSchema>;
 
 export type AddEventResult =
-  | { eventCode: string; status: 'created' | 'exists' }
+  | { eventCode: string; status: 'created' | 'exists' | 'updated' }
   | { eventCode: string; status: 'failed'; message: string };
 
 export interface AddEventsOptions {
@@ -24,6 +26,8 @@ export interface AddEventsOptions {
   email: string;
   password: string;
   events: EventInput[];
+  /** Update the details of events that already exist, instead of skipping them. */
+  updateExisting?: boolean;
 }
 
 /** Reads and checks a JSON list of events. Throws one error listing every problem. */
@@ -77,6 +81,8 @@ export async function addEvents(options: AddEventsOptions): Promise<AddEventResu
 
     if (res.status === 201) {
       results.push({ eventCode: event.eventCode, status: 'created' });
+    } else if (res.status === 409 && options.updateExisting) {
+      results.push(await updateDetails(base, token, event));
     } else if (res.status === 409) {
       results.push({ eventCode: event.eventCode, status: 'exists' });
     } else {
@@ -84,6 +90,34 @@ export async function addEvents(options: AddEventsOptions): Promise<AddEventResu
     }
   }
   return results;
+}
+
+/** The fields --update may change. Prices, seats and tiers are left alone. */
+const DETAIL_FIELDS = ['name', 'venue', 'category', 'startsAt', 'imageUrl', 'description'] as const;
+
+async function updateDetails(base: string, token: string, event: EventInput): Promise<AddEventResult> {
+  const headers = { 'content-type': 'application/json', authorization: `Bearer ${token}` };
+  const id = await findEventId(base, headers, event.eventCode);
+  if (!id) return { eventCode: event.eventCode, status: 'failed', message: 'exists, but could not be found to update' };
+
+  const details = Object.fromEntries(DETAIL_FIELDS.filter((key) => event[key] !== undefined).map((key) => [key, event[key]]));
+  const res = await fetch(`${base}/api/events/${id}`, { method: 'PATCH', headers, body: JSON.stringify(details) });
+  return res.ok
+    ? { eventCode: event.eventCode, status: 'updated' }
+    : { eventCode: event.eventCode, status: 'failed', message: await describeFailure(res) };
+}
+
+/** Looks the event up by its code, among upcoming and past events (admins can see both). */
+async function findEventId(base: string, headers: Record<string, string>, eventCode: string): Promise<string | null> {
+  for (const period of ['upcoming', 'past']) {
+    const params = new URLSearchParams({ q: eventCode, period, pageSize: '100' });
+    const res = await fetch(`${base}/api/events/search?${params}`, { headers });
+    if (!res.ok) continue;
+    const { events } = (await res.json()) as { events: { id: string; eventCode: string }[] };
+    const match = events.find((e) => e.eventCode === eventCode);
+    if (match) return match.id;
+  }
+  return null;
 }
 
 async function loginAsAdmin(base: string, email: string, password: string): Promise<string> {
@@ -109,25 +143,29 @@ async function describeFailure(res: Response): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  const file = process.argv[2];
+  const args = process.argv.slice(2);
+  const updateExisting = args.includes('--update');
+  const file = args.find((arg) => !arg.startsWith('--'));
   const { API_URL, ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
   if (!file || !API_URL || !ADMIN_EMAIL || !ADMIN_PASSWORD) {
     throw new Error(
-      'Usage: API_URL=https://your-app.onrender.com ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run events:add -- <events.json>',
+      'Usage: API_URL=https://your-app.onrender.com ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run events:add -- <events.json> [--update]',
     );
   }
 
   const events = parseEventsFile(readFileSync(file, 'utf8'));
   console.log(`Adding ${events.length} events to ${API_URL} (a sleeping free server can take up to a minute to answer)...`);
 
-  const results = await addEvents({ apiUrl: API_URL, email: ADMIN_EMAIL, password: ADMIN_PASSWORD, events });
+  const results = await addEvents({ apiUrl: API_URL, email: ADMIN_EMAIL, password: ADMIN_PASSWORD, events, updateExisting });
   for (const result of results) {
     const note = result.status === 'failed' ? `  ${result.message}` : '';
     console.log(`  ${result.status.padEnd(7)} ${result.eventCode}${note}`);
   }
 
   const count = (status: AddEventResult['status']) => results.filter((r) => r.status === status).length;
-  console.log(`Done: ${count('created')} created, ${count('exists')} already there, ${count('failed')} failed.`);
+  console.log(
+    `Done: ${count('created')} created, ${count('updated')} updated, ${count('exists')} already there, ${count('failed')} failed.`,
+  );
   if (count('failed') > 0) process.exitCode = 1;
 }
 

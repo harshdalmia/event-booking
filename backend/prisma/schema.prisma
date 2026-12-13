@@ -41,17 +41,40 @@ model Event {
   venue          String
   category       Category
   startsAt       DateTime
-  /// Rupees with 2 decimal places. Never a float.
+  /// Lowest tier price ("from ₹X"), kept in step with the tiers. Rupees, 2 decimal places.
   ticketPrice    Decimal  @db.Decimal(10, 2)
+  /// Total seats left across all tiers, kept in step with the tiers.
   seatsAvailable Int
+  description    String?
   /// Optional poster or photo, an https URL. The frontend draws a fallback when it is missing.
   imageUrl       String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   bookings Booking[]
+  tiers    TicketTier[]
 
   @@index([startsAt])
+}
+
+/// A kind of ticket for an event (e.g. Basic, Advanced, VIP), with its own price and seats.
+model TicketTier {
+  id             String   @id @default(uuid())
+  eventId        String
+  name           String
+  description    String?
+  /// Rupees with 2 decimal places. Never a float.
+  price          Decimal  @db.Decimal(10, 2)
+  seatsAvailable Int
+  /// Display order, from the order the tiers were given in.
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  event    Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@unique([eventId, name])
+  @@index([eventId])
 }
 
 enum BookingStatus {
@@ -63,6 +86,7 @@ model Booking {
   id          String        @id @default(uuid())
   userId      String
   eventId     String
+  tierId      String
   tickets     Int
   /// ticketPrice * tickets, fixed when the booking is made.
   totalPrice  Decimal       @db.Decimal(10, 2)
@@ -71,10 +95,12 @@ model Booking {
   cancelledAt DateTime?
 
   user  User  @relation(fields: [userId], references: [id])
-  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tier  TicketTier @relation(fields: [tierId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([eventId])
+  @@index([tierId])
 }
 
 /// Single-use password reset link. Only a SHA-256 hash of the token is stored.
