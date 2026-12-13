@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useParams } from 'react-router';
 import { ApiError } from '../api/client';
-import type { Event } from '../api/events';
+import type { Event, Tier } from '../api/events';
 import { EventImage } from '../components/EventImage';
 import { useAuth } from '../hooks/useAuth';
 import { useCreateBooking } from '../hooks/useBookings';
@@ -84,6 +84,10 @@ export function EventDetailPage() {
             {event.name}
           </h1>
 
+          {event.description && (
+            <p className="mt-6 max-w-prose text-lg leading-relaxed whitespace-pre-line text-bone/85">{event.description}</p>
+          )}
+
           <dl className="mt-8 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2">
             <Detail label="When">
               <time dateTime={event.startsAt} title={formatDateTime(event.startsAt)}>
@@ -92,7 +96,10 @@ export function EventDetailPage() {
               <span className="block text-ash">{time}</span>
             </Detail>
             <Detail label="Where">{event.venue}</Detail>
-            <Detail label="Price">{event.ticketPrice === 0 ? 'Free' : formatPrice(event.ticketPrice)}</Detail>
+            <Detail label="Price">
+              {event.tiers.length > 1 && 'From '}
+              {event.ticketPrice === 0 ? 'Free' : formatPrice(event.ticketPrice)}
+            </Detail>
             <Detail label="Seats">{formatSeatsLeft(event.seatsAvailable)}</Detail>
           </dl>
 
@@ -102,10 +109,14 @@ export function EventDetailPage() {
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className={`${panel} p-5 sm:p-6`}>
             <p className="kicker">Tickets</p>
-            <p className="mt-1 font-display text-3xl font-bold">
-              {event.ticketPrice === 0 ? 'Free' : formatPrice(event.ticketPrice)}
-              {event.ticketPrice > 0 && <span className="ml-1 text-base font-normal text-ash">each</span>}
-            </p>
+            {event.tiers.length > 1 ? (
+              <p className="mt-1 font-display text-3xl font-bold">From {formatPrice(event.ticketPrice)}</p>
+            ) : (
+              <p className="mt-1 font-display text-3xl font-bold">
+                {event.ticketPrice === 0 ? 'Free' : formatPrice(event.ticketPrice)}
+                {event.ticketPrice > 0 && <span className="ml-1 text-base font-normal text-ash">each</span>}
+              </p>
+            )}
             <div className="ticket-tear -mx-5 mt-5 mb-5 sm:-mx-6" />
             <BookingSection event={event} />
           </div>
@@ -163,9 +174,12 @@ function BookingSection({ event }: { event: Event }) {
   if (isLoading) return null;
   if (!user) {
     return (
-      <Link to="/login" state={{ from: location }} className={`${button.primary} w-full py-3`}>
-        Log in to book
-      </Link>
+      <div className="space-y-5">
+        {event.tiers.length > 1 && <TierList tiers={event.tiers} />}
+        <Link to="/login" state={{ from: location }} className={`${button.primary} w-full py-3`}>
+          Log in to book
+        </Link>
+      </div>
     );
   }
   return <BookingForm event={event} />;
@@ -191,9 +205,22 @@ function BookingForm({ event }: { event: Event }) {
     formState: { errors },
   } = useForm<BookingValues>({ defaultValues: { tickets: 1 } });
 
+  const hasTiers = event.tiers.length > 1;
+  // Start on the first tier that still has seats.
+  const [tierId, setTierId] = useState(() => (event.tiers.find((t) => t.seatsAvailable > 0) ?? event.tiers[0]).id);
+  const tier = event.tiers.find((t) => t.id === tierId) ?? event.tiers[0];
+
   const tickets = watch('tickets');
-  const seats = event.seatsAvailable;
+  const seats = tier.seatsAvailable;
   const showTotal = Number.isInteger(tickets) && tickets >= 1;
+
+  const pickTier = (next: Tier) => {
+    setTierId(next.id);
+    // Fewer seats in the new tier: bring the count down to fit.
+    if (Number.isInteger(tickets) && tickets > next.seatsAvailable) {
+      setValue('tickets', next.seatsAvailable, { shouldValidate: !!errors.tickets });
+    }
+  };
 
   /** The −/+ buttons: one ticket at a time, never below 1 or above the seats left. */
   const step = (by: 1 | -1) => {
@@ -205,7 +232,8 @@ function BookingForm({ event }: { event: Event }) {
   const onSubmit = handleSubmit((values) => {
     setConfirmation(null);
     createBooking.mutate(
-      { eventId: event.id, tickets: values.tickets },
+      // The tier is only sent when there is a choice; a single tier is implied.
+      { eventId: event.id, tickets: values.tickets, ...(hasTiers && { tierId: tier.id }) },
       {
         onSuccess: (booking) => {
           // Show the server's total: it is the price actually charged.
@@ -234,6 +262,8 @@ function BookingForm({ event }: { event: Event }) {
           {serverError}
         </p>
       )}
+
+      {hasTiers && <TierList tiers={event.tiers} selectedId={tier.id} onSelect={pickTier} />}
 
       <div className="flex items-end justify-between gap-4">
         <div>
@@ -284,7 +314,7 @@ function BookingForm({ event }: { event: Event }) {
         </div>
 
         {/* A preview only: the server calculates the real total. */}
-        {showTotal && <p className="pb-2.5 font-mono text-sm text-bone">Total: {formatPrice(event.ticketPrice * tickets)}</p>}
+        {showTotal && <p className="pb-2.5 font-mono text-sm text-bone">Total: {formatPrice(tier.price * tickets)}</p>}
       </div>
 
       {errors.tickets && (
@@ -298,5 +328,77 @@ function BookingForm({ event }: { event: Event }) {
       </button>
       <p className="text-center text-xs text-dim">You can cancel any time before the event starts.</p>
     </form>
+  );
+}
+
+/**
+ * The event's tiers as cards. With onSelect it is a radio group to pick one;
+ * without, a plain list (for visitors who still need to log in).
+ */
+function TierList({
+  tiers,
+  selectedId,
+  onSelect,
+}: {
+  tiers: Tier[];
+  selectedId?: string;
+  onSelect?: (tier: Tier) => void;
+}) {
+  const content = (tier: Tier) => (
+    <span className="flex w-full items-start justify-between gap-3">
+      <span className="min-w-0">
+        <span className="block font-medium">{tier.name}</span>
+        {tier.description && <span className="mt-0.5 block text-xs text-ash">{tier.description}</span>}
+        <span className={`mt-1 block font-mono text-[11px] ${tier.seatsAvailable === 0 ? 'text-bad' : 'text-dim'}`}>
+          {formatSeatsLeft(tier.seatsAvailable)}
+        </span>
+      </span>
+      <span className="shrink-0 font-mono text-sm">{tier.price === 0 ? 'Free' : formatPrice(tier.price)}</span>
+    </span>
+  );
+
+  if (!onSelect) {
+    return (
+      <ul aria-label="Ticket types" className="space-y-2">
+        {tiers.map((tier) => (
+          <li key={tier.id} className="rounded-md border border-line px-3 py-2.5">
+            {content(tier)}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  return (
+    <div>
+      <p aria-hidden="true" className="mb-2 text-[13px] font-medium text-ash">
+        Ticket type
+      </p>
+      <div role="radiogroup" aria-label="Ticket type" className="space-y-2">
+        {tiers.map((tier) => {
+          const soldOut = tier.seatsAvailable === 0;
+          const selected = tier.id === selectedId;
+          return (
+            <label
+              key={tier.id}
+              className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 transition ${
+                selected ? 'border-signal bg-signal/[0.07]' : 'border-line hover:border-ash/50'
+              } ${soldOut ? 'cursor-not-allowed opacity-50' : ''}`}
+            >
+              <input
+                type="radio"
+                name="tier"
+                value={tier.id}
+                checked={selected}
+                disabled={soldOut}
+                onChange={() => onSelect(tier)}
+                className="mt-1 accent-signal"
+              />
+              {content(tier)}
+            </label>
+          );
+        })}
+      </div>
+    </div>
   );
 }

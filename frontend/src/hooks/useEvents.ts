@@ -54,5 +54,7 @@ export function useDeleteEvent() {
 }
 
 export function useAddSeats() {
-  return useEventMutation(({ id, seats }: { id: string; seats: number }) => addSeats(id, seats));
+  return useEventMutation(({ id, seats, tierId }: { id: string; seats: number; tierId?: string }) =>
+    addSeats(id, seats, tierId),
+  );
 }

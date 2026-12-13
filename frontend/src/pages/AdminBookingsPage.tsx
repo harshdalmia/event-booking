@@ -70,7 +70,10 @@ export function AdminBookingsPage() {
                         <div className="font-medium">{booking.user.name}</div>
                         <div className="text-xs text-ash">{booking.user.email}</div>
                       </td>
-                      <td className="px-4 py-3">{booking.event.name}</td>
+                      <td className="px-4 py-3">
+                        <div>{booking.event.name}</div>
+                        <div className="text-xs text-ash">{booking.tier.name}</div>
+                      </td>
                       <td className="px-4 py-3">{booking.tickets}</td>
                       <td className="px-4 py-3">{formatPrice(booking.totalPrice)}</td>
                       <td className="px-4 py-3">

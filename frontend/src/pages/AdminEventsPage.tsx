@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Event, EventInput } from '../api/events';
+import type { Event, EventInput, EventUpdate } from '../api/events';
 import { AdminNav } from '../components/AdminNav';
 import { EventForm } from '../components/EventForm';
 import { Pagination } from '../components/Pagination';
@@ -45,7 +45,7 @@ export function AdminEventsPage() {
     setPanel(next);
   };
 
-  const handleSubmit = (input: EventInput | Omit<EventInput, 'seatsAvailable'>) => {
+  const handleSubmit = (input: EventInput | EventUpdate) => {
     if (panel?.mode === 'edit') {
       updateEvent.mutate(
         { id: panel.event.id, input },
@@ -194,7 +194,10 @@ function EventRow({
         <time dateTime={event.startsAt}>{formatDateTime(event.startsAt)}</time>
       </td>
       <td className="px-4 py-3">{event.venue}</td>
-      <td className="px-4 py-3 font-mono whitespace-nowrap">{formatPrice(event.ticketPrice)}</td>
+      <td className="px-4 py-3 font-mono whitespace-nowrap">
+        {event.tiers.length > 1 && <span className="text-ash">From </span>}
+        {formatPrice(event.ticketPrice)}
+      </td>
       <td className="px-4 py-3 font-mono">{event.seatsAvailable}</td>
       <td className="px-4 py-3">
         {confirmingDelete ? (
@@ -249,6 +252,8 @@ function EventRow({
 function AddSeatsForm({ event, onDone }: { event: Event; onDone: () => void }) {
   const addSeats = useAddSeats();
   const [value, setValue] = useState('');
+  const [tierId, setTierId] = useState(event.tiers[0]?.id ?? '');
+  const chooseTier = event.tiers.length > 1;
   const [error, setError] = useState<string | null>(null);
   const inputId = `add-seats-${event.id}`;
 
@@ -261,11 +266,30 @@ function AddSeatsForm({ event, onDone }: { event: Event; onDone: () => void }) {
       return;
     }
     setError(null);
-    addSeats.mutate({ id: event.id, seats }, { onSuccess: onDone });
+    addSeats.mutate({ id: event.id, seats, ...(chooseTier && { tierId }) }, { onSuccess: onDone });
   };
 
   return (
     <form onSubmit={submit} noValidate className="space-y-1">
+      {chooseTier && (
+        <div className="mb-2">
+          <label htmlFor={`${inputId}-tier`} className="block text-xs font-medium text-ash">
+            Tier
+          </label>
+          <select
+            id={`${inputId}-tier`}
+            value={tierId}
+            onChange={(e) => setTierId(e.target.value)}
+            className="mt-1 rounded-md border border-line bg-ink/60 px-2 py-1 text-sm focus:border-signal focus:outline-none"
+          >
+            {event.tiers.map((tier) => (
+              <option key={tier.id} value={tier.id}>
+                {tier.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <label htmlFor={inputId} className="block text-xs font-medium text-ash">
         Seats to add
       </label>

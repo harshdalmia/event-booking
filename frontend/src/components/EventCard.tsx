@@ -51,6 +51,7 @@ export function EventCard({ event }: { event: Event }) {
 
       <div className="ticket-tear flex items-center justify-between px-4 py-3">
         <span className="font-display text-lg font-semibold">
+          {event.tiers.length > 1 && <span className="text-sm font-normal text-ash">From </span>}
           {event.ticketPrice === 0 ? 'Free' : formatPrice(event.ticketPrice)}
         </span>
         <span className={`font-mono text-xs ${soldOut ? 'text-bad' : 'text-ash'}`}>

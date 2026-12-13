@@ -132,7 +132,8 @@ function BookingCard({ booking, canCancel }: { booking: BookingWithEvent; canCan
               {booking.event.venue}
             </p>
             <p className="mt-2 font-mono text-sm">
-              {booking.tickets} ticket{booking.tickets === 1 ? '' : 's'} · {formatPrice(booking.totalPrice)}
+              {booking.tickets} ticket{booking.tickets === 1 ? '' : 's'} · {booking.tier.name} ·{' '}
+              {formatPrice(booking.totalPrice)}
             </p>
           </div>
           <span

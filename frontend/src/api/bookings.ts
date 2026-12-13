@@ -13,6 +13,7 @@ export interface Booking {
   status: BookingStatus;
   bookedAt: string;
   cancelledAt: string | null;
+  tierId: string;
 }
 
 export interface BookingWithEvent extends Booking {
@@ -24,6 +25,8 @@ export interface BookingWithEvent extends Booking {
     category: Category;
     startsAt: string;
   };
+  /** The ticket type booked, e.g. "VIP" or "General". */
+  tier: { id: string; name: string };
 }
 
 export async function getMyBookings(): Promise<BookingWithEvent[]> {
@@ -36,7 +39,8 @@ export async function cancelBooking(id: string): Promise<Booking> {
   return booking;
 }
 
-export async function createBooking(input: { eventId: string; tickets: number }): Promise<Booking> {
+/** tierId is needed only when the event has more than one tier. */
+export async function createBooking(input: { eventId: string; tickets: number; tierId?: string }): Promise<Booking> {
   const { booking } = await apiFetch<{ booking: Booking }>('/bookings', { method: 'POST', body: input });
   return booking;
 }
