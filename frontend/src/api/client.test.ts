@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, apiFetch, TOKEN_KEY } from './client';
+import { ApiError, apiFetch, onUnauthorized, TOKEN_KEY } from './client';
 import { mockApi } from '../test/mockApi';
 
 describe('apiFetch', () => {
@@ -60,5 +60,43 @@ describe('apiFetch', () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 0, message: 'Could not reach the server. Check your connection.' });
+  });
+
+  describe('expired or revoked session', () => {
+    it('clears the token and notifies listeners when a request with a token gets 401', async () => {
+      localStorage.setItem(TOKEN_KEY, 'expired-token');
+      mockApi({ 'GET /api/things': { status: 401, body: { message: 'Invalid or expired token' } } });
+      const listener = vi.fn();
+      const unsubscribe = onUnauthorized(listener);
+
+      const error = await apiFetch('/things').catch((e: unknown) => e);
+
+      expect(error).toMatchObject({ status: 401 });
+      expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+      expect(listener).toHaveBeenCalledTimes(1);
+      unsubscribe();
+    });
+
+    it('does not treat a 401 without a token (e.g. a wrong password) as an expired session', async () => {
+      mockApi({ 'POST /api/auth/login': { status: 401, body: { message: 'Invalid email or password' } } });
+      const listener = vi.fn();
+      const unsubscribe = onUnauthorized(listener);
+
+      await apiFetch('/auth/login', { method: 'POST', body: {} }).catch(() => undefined);
+
+      expect(listener).not.toHaveBeenCalled();
+      unsubscribe();
+    });
+
+    it('stops notifying after unsubscribing', async () => {
+      localStorage.setItem(TOKEN_KEY, 'expired-token');
+      mockApi({ 'GET /api/things': { status: 401, body: { message: 'Invalid or expired token' } } });
+      const listener = vi.fn();
+      onUnauthorized(listener)();
+
+      await apiFetch('/things').catch(() => undefined);
+
+      expect(listener).not.toHaveBeenCalled();
+    });
   });
 });
